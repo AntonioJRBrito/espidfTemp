@@ -64,5 +64,5 @@ direct_dependencies:
 - idf
 - joltwallet/littlefs
 manifest_hash: 24068c4667a7b4894185e23723df6466239a1f72be1af1d081bb2dce50425655
-target: esp32s3
+target: esp32c3
 version: 2.0.0
