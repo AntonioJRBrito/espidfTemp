@@ -9,13 +9,9 @@ idf_component_register(
         "socket_manager.cpp"
         "web_manager.cpp"
         "hue_manager.cpp"
-        "broker_manager.cpp"
         "mqtt_manager.cpp"
-        "automation_manager.cpp"
         "ota_manager.cpp"
         "device_manager.cpp"
-        "ble_manager.cpp"
-        "rtc_manager.cpp"
         #
        
     INCLUDE_DIRS
@@ -32,7 +28,6 @@ idf_component_register(
         esp_eth
         cjson
         driver
-        espressif__touch_element
         esp_http_client
         app_update
         esp_partition
