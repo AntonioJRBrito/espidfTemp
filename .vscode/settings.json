@@ -4,7 +4,7 @@
   "idf.pythonInstallPath": "C:\\Users\\anton\\.espressif\\tools\\idf-python\\3.11.2\\python.exe",
   "idf.openOcdConfigs": [
     "interface/ftdi/esp_ftdi.cfg",
-    "target/esp32s3.cfg"
+    "target/esp32c3.cfg"
   ],
   "idf.toolsPathWin": "C:\\Users\\anton\\.espressif",
   "idf.customExtraVars": {
