@@ -20,13 +20,6 @@
   "VsCodeTaskButtons.showCounter": true,
   "VsCodeTaskButtons.tasks": [
     {
-      "label": "$(rocket) LittleFS",
-      "task": "Gerar e gravar LittleFS",
-      "tooltip": "Gera e grava a imagem LittleFS no ESP32‑C3",
-      "alignment": "left",
-      "color": "default"
-    },
-    {
         "label": "$(zap) NVS",
         "task": "Flash NVS Partition",
         "tooltip": "Grava chaves na partição NVS",
@@ -110,5 +103,7 @@
     "shared_mutex": "cpp"
   },
   "idf.currentSetup": "C:\\Users\\anton\\esp\\v5.5.1\\esp-idf",
-  "idf.port": "COM7"
+  "idf.port": "COM8",
+  "terminal.integrated.enablePersistentSessions": false,
+  "terminal.integrated.persistentSessionReviveProcess": "never"
 }

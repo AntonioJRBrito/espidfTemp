@@ -271,4 +271,15 @@ namespace OtaManager {
             ESP_LOGE(TAG, "Falha ao obter partição ativa");
         }
     }
+    static void ota_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
+        EventId event_id = static_cast<EventId>(id);
+        if (event_id == EventId::READY_ALL) {
+            print_running_partition();
+        }
+    }
+    esp_err_t init(){
+        EventBus::regHandler(EventDomain::READY, ota_event_handler, nullptr);
+        EventBus::post(EventDomain::READY, EventId::OTA_READY, nullptr, 0, portMAX_DELAY);
+        return ESP_OK;
+    }
 }

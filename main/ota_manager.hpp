@@ -20,4 +20,5 @@ namespace OtaManager
     void downloadFirmware(const std::string& filename,int client_fd);
     void factoryAsync(int client_fd);
     void print_running_partition();
+    esp_err_t init();
 }

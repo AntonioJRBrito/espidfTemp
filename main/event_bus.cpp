@@ -6,12 +6,9 @@ ESP_EVENT_DEFINE_BASE(DEVICE_BASE);
 ESP_EVENT_DEFINE_BASE(SOCKET_BASE);
 ESP_EVENT_DEFINE_BASE(WEB_BASE);
 ESP_EVENT_DEFINE_BASE(HUE_BASE);
-ESP_EVENT_DEFINE_BASE(BROKER_BASE);
 ESP_EVENT_DEFINE_BASE(MQTT_BASE);
-ESP_EVENT_DEFINE_BASE(AUTOMATION_BASE);
 ESP_EVENT_DEFINE_BASE(OTA_BASE);
 ESP_EVENT_DEFINE_BASE(STORAGE_BASE);
-ESP_EVENT_DEFINE_BASE(BLE_BASE);
 static const char* TAG = "EVENT_BUS";
 // Loops internos
 static esp_event_loop_handle_t loopPriority = nullptr;
@@ -25,35 +22,24 @@ static  std::unordered_map<EventDomain, DomainInfo> domainMap;
 namespace EventBus{
     esp_err_t init() {
         ESP_ERROR_CHECK(esp_event_loop_create_default());
-        esp_event_loop_args_t args = {
-            .queue_size = 8,
-            .task_name = "event_loop_priority",
-            .task_priority = 8,
-            .task_stack_size = 4096,
-            .task_core_id = tskNO_AFFINITY
-        };
+        esp_event_loop_args_t args={.queue_size=8,.task_name="event_loop_priority",.task_priority=8,.task_stack_size=4096,.task_core_id=tskNO_AFFINITY};
         //loop_priority
         esp_err_t ret = esp_event_loop_create(&args,&loopPriority);
         if (ret != ESP_OK) return ret;
         ESP_LOGI(TAG, "Loop priority criado");
         //loop_fast
-        args.task_name = "event_loop_fast";
-        args.task_core_id = 0;
-        args.task_priority = 5;
-        ret = esp_event_loop_create(&args, &loopFast);
+        args.task_name="event_loop_fast";args.task_priority=5;
+        ret = esp_event_loop_create(&args,&loopFast);
         if (ret != ESP_OK) return ret;
         ESP_LOGI(TAG, "Loop fast criado");
         //loop_medium
-        args.task_name = "event_loop_medium";
-        args.task_core_id = 1;
-        args.task_priority = 3;
-        ret = esp_event_loop_create(&args, &loopMedium);
+        args.task_name="event_loop_medium";args.task_priority=3;
+        ret = esp_event_loop_create(&args,&loopMedium);
         if (ret != ESP_OK) return ret;
         ESP_LOGI(TAG, "Loop medium criado");
         //loop_slow
-        args.task_name = "event_loop_slow";
-        args.task_priority = 1;
-        ret = esp_event_loop_create(&args, &loopSlow);
+        args.task_name="event_loop_slow";args.task_priority=1;
+        ret = esp_event_loop_create(&args,&loopSlow);
         if (ret != ESP_OK) return ret;
         ESP_LOGI(TAG, "Loop slow criado");
         domainMap[EventDomain::NETWORK] = {NETWORK_BASE,loopPriority};
@@ -62,12 +48,9 @@ namespace EventBus{
         domainMap[EventDomain::SOCKET] = {SOCKET_BASE,loopMedium};
         domainMap[EventDomain::WEB] = {WEB_BASE,loopMedium};
         domainMap[EventDomain::HUE] = {HUE_BASE,loopMedium};
-        domainMap[EventDomain::BROKER] = {BROKER_BASE,loopMedium};
         domainMap[EventDomain::MQTT] = {MQTT_BASE,loopMedium};
-        domainMap[EventDomain::AUTOMATION] = {AUTOMATION_BASE,loopMedium};
         domainMap[EventDomain::OTA] = {OTA_BASE,loopMedium};
         domainMap[EventDomain::STORAGE] = {STORAGE_BASE,loopSlow};
-        domainMap[EventDomain::BLE] = {BLE_BASE,loopMedium};
         return ESP_OK;
     }
     // Post event
