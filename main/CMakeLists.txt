@@ -2,8 +2,8 @@ idf_component_register(
     SRCS
         "main.cpp"
         "event_bus.cpp"
-        # "net_manager.cpp"
-        # "sync_manager.cpp"
+        "net_manager.cpp"
+        "sync_manager.cpp"
         "storage_manager.cpp"
         # "socket_manager.cpp"
         # "web_manager.cpp"

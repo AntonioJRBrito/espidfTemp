@@ -2,16 +2,9 @@
     "version": "2.0.0",
     "tasks": [
         {
-            "label": "Gerar e gravar LittleFS",
-            "type": "shell",
-            "command": "C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\mklittlefs.exe -c data -p 256 -b 4096 -s 0xE0000 build\\littlefs.bin && C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32c3 write_flash 0x320000 build\\littlefs.bin",
-            "options": { "cwd": "${workspaceFolder}" },
-            "problemMatcher": []
-        },
-        {
             "label": "Flash NVS Partition",
             "type": "shell",
-            "command": "C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Lib\\site-packages\\esp_idf_nvs_partition_gen\\nvs_partition_gen.py generate nvs_data.csv build/nvs.bin 0x6000 && C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32c3 write_flash 0x00009000 build/nvs.bin",
+            "command": "C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Lib\\site-packages\\esp_idf_nvs_partition_gen\\nvs_partition_gen.py generate nvs_data.csv build/nvs.bin 0x00020000 && C:\\Users\\anton\\.espressif\\python_env\\idf5.5_py3.11_env\\Scripts\\python.exe -m esptool --chip esp32c3 write_flash 0x003e0000 build/nvs.bin",
             "options": { "cwd": "${workspaceFolder}" },
             "problemMatcher": []
         }

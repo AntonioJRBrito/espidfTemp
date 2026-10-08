@@ -6,10 +6,30 @@
       "request": "attach",
       "name": "Eclipse CDT GDB Adapter"
     },
+    /*
+    // Configuração anterior que apresentava o erro "The debug type is not recognized":
     {
       "type": "espidf",
       "name": "Launch",
       "request": "launch"
+    },
+    */
+    {
+      "name": "ESP-IDF: Debug (GDB)",
+      "type": "cppdbg",
+      "request": "launch",
+      "MIMode": "gdb",
+      "miDebuggerPath": "${command:espIdf.getGdbPath}",
+      "program": "${workspaceFolder}/build/${command:espIdf.getProjectName}.elf",
+      "windows": {
+        "miDebuggerPath": "${command:espIdf.getGdbPath}"
+      },
+      "setupCommands": [
+        { "text": "target remote :3333" },
+        { "text": "mon reset halt" },
+        { "text": "thb app_main" },
+        { "text": "c" }
+      ]
     }
   ]
 }
