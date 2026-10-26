@@ -1,23 +1,29 @@
 #pragma once
 
-#include "freertos/FreeRTOS.h"
+// --- ESP-IDF Headers ---
 #include "esp_err.h"
 #include "esp_log.h"
-#include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_event.h"
-#include "dns_server.h" 
+#include "esp_netif.h"
 #include "mdns.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/queue.h"
+
+// --- C++ Standard Headers ---
+#include <cstdint>
+#include <cstring>
+#include <cstdio>
+#include <string>
+#include <mutex>
+
+// --- Project & Component Headers ---
+#include "dns_server.h"
 #include "storage_manager.hpp"
 #include "event_bus.hpp"
-#include <string>
 
-namespace NetManager
-{
+namespace NetManager {
     esp_err_t init();
-    static esp_err_t startAP();
-    static esp_err_t initMDNS();
-    static void onEventReadyBus(void*, esp_event_base_t base, int32_t id, void*);
-    static void onWifiEvent(void*, esp_event_base_t base, int32_t id, void* data);
-    static void onIPEvent(void*, esp_event_base_t base, int32_t id, void* data);
+    void get_scan_results(char* dest, size_t max_len);
 }

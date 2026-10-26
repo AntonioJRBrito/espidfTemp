@@ -31,18 +31,12 @@ idf_component_register(
 
     EMBED_TXTFILES
         "../data/index.html"
-        "../data/configurar.html"
-        "../data/atualizar.html"
-        "../data/css/igra.css"
-        "../data/css/bootstrap.min.css"
-        "../data/js/messages.js"
+        "../data/css/bootstrap.min.css.gz"
         "../data/ha/description.xml"
         "../data/ha/device.json"
         "../data/ha/devices.json"
         "../data/ha/msearch"
         "../data/ha/notify"
-        "../data/js/icons.js"
-        "../data/js/messages.js"
 
     EMBED_FILES
         "../data/img/logomarca.png"
