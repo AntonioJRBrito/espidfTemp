@@ -23,7 +23,7 @@ namespace SyncManager
     {
         EventId eventId = static_cast<EventId>(id);
         ESP_LOGI(TAG, "Recebido evento base=%s id=%d", base ? (const char*)base : "(null)", (int)id);
-        if (eventId == EventId::READY_ALL) return;
+        if (eventId == EventId::SYS_READYALL) return;
         if (
             eventId == EventId::NET_READY  ||
             // eventId == EventId::DEV_READY  ||
@@ -54,7 +54,7 @@ namespace SyncManager
         {
             ESP_LOGI(TAG, "→ Todos os domínios prontos: publicando READY_ALL");
             // OtaManager::print_running_partition();
-            EventBus::post(EventDomain::READY, EventId::READY_ALL);
+            EventBus::post(EventDomain::READY, EventId::SYS_READYALL);
             deinit();
         }
     }

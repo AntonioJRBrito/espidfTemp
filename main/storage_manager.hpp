@@ -1,7 +1,4 @@
 #pragma once
-
-#include <cstdint>
-#include <cstring>
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -10,16 +7,17 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
+#include <cstdint>
+#include <cstring>
+#include <cstdio>
 #include "event_bus.hpp"
 
-// Configuração fixa de tempo de pulso (ms)
 constexpr uint32_t FIXED_PULSE_TIME_MS = 100;
 
-enum class DeviceType : uint8_t {ON_OFF = 0, PULSE = 1, TIMER = 2};
+enum class DeviceType : uint8_t { ON_OFF = 1, PULSE = 2, TIMER = 3 };
+enum class ButtonType : uint8_t { SWITCH_BUTTON = 0, PULSE_BUTTON = 1, NO_BUTTON = 2 };
 
-enum class ButtonType : uint8_t {SWITCH_BUTTON = 0, PULSE_BUTTON = 1, NO_BUTTON = 2};
-
-// Estruturas de dados em RAM
 struct DispConfig {
     char device_id[13]       = "";
     char device_mac[18]      = "";
@@ -29,17 +27,15 @@ struct DispConfig {
     char internal_pass[64]   = "";
     bool use_internal_pass   = false;
     DeviceType dev_type      = DeviceType::ON_OFF;
-    ButtonType btn_type      = ButtonType::PULSE_BUTTON;
-    uint32_t timer_time_sec  = 60;
+    ButtonType btn_type      = ButtonType::SWITCH_BUTTON;
+    uint32_t timer_time_sec  = 10;
 };
-
 struct DispState {
     bool relay_state = false;
 };
-
 namespace StorageManager {
-    // Variáveis globais para leitura rápida na RAM
     extern DispConfig config;
     extern DispState state;
+    extern bool disp_connected;
     esp_err_t init();
 }
