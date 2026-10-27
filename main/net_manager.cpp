@@ -46,7 +46,7 @@ namespace NetManager {
 
     static void update_softap_config() {
         esp_wifi_deauth_sta(0);
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelay(pdMS_TO_TICKS(200));
         wifi_config_t ap_config = {};
         strncpy(reinterpret_cast<char*>(ap_config.ap.ssid), StorageManager::config.device_name, sizeof(ap_config.ap.ssid) - 1);
         ap_config.ap.ssid_len = strlen(StorageManager::config.device_name);
@@ -55,7 +55,7 @@ namespace NetManager {
         ap_config.ap.max_connection = 4;
         ESP_ERROR_CHECK(esp_wifi_set_config(WIFI_IF_AP, &ap_config));
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
-        vTaskDelay(pdMS_TO_TICKS(5000));
+        vTaskDelay(pdMS_TO_TICKS(2000));
         ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
         configure_mdns();
         ESP_LOGI(TAG, "SoftAP atualizado para novo SSID: %s", StorageManager::config.device_name);

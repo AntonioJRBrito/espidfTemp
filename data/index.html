@@ -38,18 +38,7 @@
     </style>
   </head>
   <body>
-    <!-- Scripts e Mensagens Unificados sem dependencias externas -->
     <script>
-      const messages = {
-        erroCom: 'Problema de comunicação, reconecte com o dispositivo!',
-        erroRed: 'Rede não conectada, reconecte com o dispositivo!',
-        erroDat: 'Dados do dispositivo não obtidos, reconecte com o dispositivo!',
-        erroGen: 'Erro no processo, reconecte com o dispositivo!',
-        sucesso: 'Informações atualizadas com sucesso. Você pode fechar esta página agora!',
-        erroSid: 'A rede informada não conectou com a senha fornecida',
-        erroRev: 'A rede informada não conectou com a senha fornecida, valores antigos serão restaurados'
-      };
-
       const icons = {
         activity: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>`,
         check: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
@@ -62,9 +51,7 @@
         exit: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
       };
     </script>
-
     <div id="divTopo" class="topo"><h2>Sistema de Automação</h2></div>
-    
     <!-- TELA 0: CARREGAMENTO INICIAL -->
     <div id="divStart" class="util" style="display: flex;">
       <img src="/img/logomarca.png" width="80px" height="80px" alt="Logo">
@@ -72,7 +59,6 @@
       <div class="form-group" id="iconeAguardeStart"></div>
       <p id="txtAguarde">Conectando ao dispositivo...</p>
     </div>
-
     <!-- TELA 1: LOGIN -->
     <div id="divLogin" class="util" style="display: none;">
       <form id="formLogin">
@@ -91,13 +77,11 @@
         </div>
       </form>
     </div>
-
     <!-- TELA 2: CONFIGURAÇÃO DE WI-FI -->
     <div id="divWifi" class="util" style="display: none;">
       <form id="formWifi">
         <div class="form-group">
           <label for="nomewifi" id="labelNomewifi">Rede Wi-Fi:</label>
-          <!-- Contêiner dinâmico para alternar entre Animação de Busca e o Select -->
           <div id="containerWifiSelect">
             <select name="nomewifi" id="nomewifi" required maxlength="50">
               <option value="" disabled selected>Aguardando redes...</option>
@@ -124,19 +108,15 @@
         </div>
       </form>
     </div>
-
     <!-- TELA 3: CONFIGURAÇÃO DO DISPOSITIVO -->
     <div id="divDev" class="util" style="display: none;">
       <form id="formDev">
-        
-        <!-- Botão Alterar Rede Compactado -->
         <div class="form-group" id="boxAlterarWifi" style="display: none;">
           <button type="button" id="btnAlterarWifi" class="btn-custom">
             <span id="iconRede"></span>Mudar Rede Wi-Fi
           </button>
           <div class="custom-separator"><span></span></div>
         </div>
-
         <div class="form-group">
           <label for="dNome">Nome do Dispositivo:</label>
           <input type="text" name="dNome" id="dNome" required maxlength="50">
@@ -153,8 +133,6 @@
           <label for="dTempo">Tempo (segundos):</label>
           <input type="number" name="dTempo" id="dTempo" min="1" max="900">
         </div>
-
-        <!-- Texto Encurtado -->
         <div class="form-group">
           <label class="custom-checkbox">
             <input type="checkbox" id="authCustom">
@@ -162,8 +140,6 @@
             Senha exclusiva de acesso
           </label>
         </div>
-
-        <!-- Campos de Senha Exclusiva e Confirmação Dupla -->
         <div class="form-group boxCredenciaisChild" style="display: none;" id="boxCredenciais1">
           <label for="inpPassTk">Nova Senha Exclusiva:</label>
           <div class="input-with-image">
@@ -171,7 +147,6 @@
             <div id="imgPassTk" class="img-over-input"></div>
           </div>
         </div>
-
         <div class="form-group boxCredenciaisChild" style="display: none;" id="boxCredenciais2">
           <label for="inpPassTkConfirm">Confirmar Nova Senha:</label>
           <div class="input-with-image">
@@ -179,9 +154,7 @@
             <div id="imgPassTkConfirm" class="img-over-input"></div>
           </div>
         </div>
-
         <div class="custom-separator"><span></span></div>
-        
         <div class="form-group">    
           <button type="button" id="btnSalvarDev" class="btn-custom-disabled" disabled>
             <span id="iconSave"></span>Salvar
@@ -198,18 +171,11 @@
     <div id="divMensagem" class="util" style="display: none;">
       <div style="display: flex; flex-direction: column; align-items: center; text-align: center; width: 240px; margin-top: 20px;">
         <div id="iconMessage" style="margin-bottom: 15px; transform: scale(1.5); color: #4CAF50;"></div>
-        <span id="txtMessageText" style="font-size: 20px; font-weight: bold; margin-bottom: 10px;">Sucesso!</span>
-        <span id="txtMessageSub" style="font-size: 15px; color: #aaa; margin-bottom: 25px;">Ação concluída com sucesso.</span>
-        
-        <button type="button" id="btnFecharMensagem" class="btn-custom">
-          <span id="iconCheckMsg"></span>OK
-        </button>
+        <h3><span id="txtMessageText" style="font-size: 20px; font-weight: bold; margin-bottom: 10px;">Sucesso!</span></h3>
+        <h4><span id="txtMessageSub" style="font-size: 15px; color: #aaa; margin-bottom: 25px;">Ação concluída com sucesso.</span></h4>
       </div>
     </div>
-
     <div class="rodape" id="divRodape"><img src="/img/logomarca.png" width="40px" height="40px" alt="Rodapé"></div>
-
-    <!-- LÓGICA JAVASCRIPT UNIFICADA -->
     <script>
       window.onload = function() {
           if (typeof icons !== 'undefined') {
@@ -218,39 +184,29 @@
               document.getElementById("imgSenha").innerHTML = icons["eye_off"] || "";
               document.getElementById("imgPassTk").innerHTML = icons["eye_off"] || "";
               document.getElementById("imgPassTkConfirm").innerHTML = icons["eye_off"] || "";
-              
               document.getElementById("iconEntrar").innerHTML = icons["check"] || "";
               document.getElementById("iconWifi").innerHTML = icons["wifi"] || "";
               document.getElementById("iconCancelarWifi").innerHTML = icons["exit"] || "";
               document.getElementById("iconRede").innerHTML = icons["wifi"] || "";
               document.getElementById("iconSave").innerHTML = icons["save"] || "";
               document.getElementById("iconCancelar").innerHTML = icons["exit"] || "";
-              document.getElementById("iconCheckMsg").innerHTML = icons["check"] || "";
           }
-
           let currentContext = ""; 
           let deviceInfo = null;   
           let ws = new WebSocket(`ws://${location.host}/ws`);
           let timeoutId = null;
-
           let ultimaRedeEscolhida = "";
           let ultimaSenhaEscolhida = "";
-
           let senhaLoginVisivel = false;
           let senhaWifiVisivel = false;
           let senhaTokenVisivel = false;
           let senhaTokenConfVisivel = false;
-
           const divStart = document.getElementById("divStart");
           const divLogin = document.getElementById("divLogin");
           const divWifi  = document.getElementById("divWifi");
           const divDev   = document.getElementById("divDev");
           const txtAguarde = document.getElementById("txtAguarde");
           const divMensagem = document.getElementById("divMensagem");
-
-          document.getElementById('btnFecharMensagem').onclick = function() {
-              showScreen(divLogin);
-          };
 
           ws.onopen = function() {
               ws.send("HOST:" + window.location.hostname);
@@ -264,12 +220,10 @@
               console.warn("Conexão WebSocket encerrada.");
               const btn = document.getElementById('btnSalvarDev');
               if (btn && btn.innerHTML.includes("Salvando")) {
-                  // Se caiu e estava salvando, a rede foi cortada pelo ESP32 (Chute funcionou!)
                   document.getElementById('iconMessage').innerHTML = icons["check"] || "";
                   document.getElementById('txtMessageText').innerText = "Salvo e Reiniciado!";
                   document.getElementById('txtMessageSub').innerText = "Você foi desconectado. Reconecte-se à rede do dispositivo.";
                   showScreen(divMensagem);
-                  
                   btn.disabled = false;
                   btn.className = "btn-custom";
                   btn.innerHTML = '<span id="iconSave"></span>Salvar';
@@ -318,22 +272,17 @@
                       if (typeof icons !== 'undefined') document.getElementById("iconWifi").innerHTML = icons["wifi"] || "";
                   }
                   if (msg === "DEV_STATUS|OK") {
-                      // Configura e exibe a tela de mensagem de sucesso
                       document.getElementById('iconMessage').innerHTML = icons["check"] || "";
                       document.getElementById('txtMessageText').innerText = "Configurações salvas!";
                       document.getElementById('txtMessageSub').innerText = "O dispositivo está reiniciando a rede para aplicar as alterações.";
                       showScreen(divMensagem);
-                      
                       atualizarDeviceState(); 
                       verificarAlteracoes();  
-                      
                       const btn = document.getElementById('btnSalvarDev');
                       btn.disabled = true;
                       btn.className = "btn-custom-disabled";
                       btn.innerHTML = '<span id="iconSave"></span>Salvar';
                       if (typeof icons !== 'undefined') document.getElementById("iconSave").innerHTML = icons["save"] || "";
-                      
-                      // Limpa o login em background
                       document.getElementById('inpLogin').value = ""; 
                   }
               } catch(e) {
@@ -357,13 +306,11 @@
               } else if (currentContext === "AP:NC") {
                   document.getElementById('boxAlterarWifi').style.display = 'none';
                   document.getElementById('boxVoltarWifi').style.display = 'none';
-                  // Ao entrar direto em NC, já exibe a animação de busca de redes
                   mostrarAnimacaoBusca();
                   showScreen(divWifi);
               }
           }
 
-          // Função para exibir a animação de "Buscando redes..." no lugar do select
           function mostrarAnimacaoBusca() {
               const container = document.getElementById('containerWifiSelect');
               container.innerHTML = `
@@ -376,13 +323,11 @@
 
           function processarListaWifi(redesString) {
               const container = document.getElementById('containerWifiSelect');
-              // Restaura o elemento <select> original dentro do contêiner
               container.innerHTML = `
                   <select name="nomewifi" id="nomewifi" required maxlength="50">
                       <option value="" disabled selected>Aguardando redes...</option>
                   </select>
               `;
-
               const selectWifi = document.getElementById('nomewifi');
               selectWifi.innerHTML = ''; 
               if (redesString.length === 0) {
@@ -406,22 +351,19 @@
                       selectWifi.value = redeAlvo;
                       document.getElementById('inpSenha').value = senhaAlvo;
                   }
-                  // if (currentContext === "AP:C" && deviceInfo && deviceInfo.ssid !== "") {
-                  //     selectWifi.value = deviceInfo.ssid;
-                  //     document.getElementById('inpSenha').value = deviceInfo.pass;
-                  // }
               }
           }
 
           function preencherFormularios() {
               if (!deviceInfo) return;
+              const labelLogin = document.getElementById('labelLogin');
+              if (deviceInfo.useUserToken == 1) {labelLogin.innerText = "Senha Exclusiva:";}
+              else {labelLogin.innerText = "Senha do Wi-Fi:";}
               document.getElementById('dNome').value = deviceInfo.dNome;
               document.getElementById('dTipo').value = deviceInfo.dTipo;
               document.getElementById('dTempo').value = deviceInfo.dTempo;
-              
               document.getElementById('inpPassTk').value = deviceInfo.passToken;
               document.getElementById('inpPassTkConfirm').value = deviceInfo.passToken;
-              
               document.getElementById('authCustom').checked = (deviceInfo.useUserToken == 1);
               atualizarVisibilidadeCampos();
               verificarAlteracoes(); 
@@ -430,7 +372,6 @@
           function atualizarVisibilidadeCampos() {
               const tipoDev = document.getElementById('dTipo').value;
               document.getElementById('divTempo').style.display = (tipoDev === '3') ? 'flex' : 'none';
-
               const useSenhaCustom = document.getElementById('authCustom').checked;
               const displayVal = useSenhaCustom ? 'flex' : 'none';
               document.getElementById('boxCredenciais1').style.display = displayVal;
@@ -450,16 +391,19 @@
               document.getElementById('inpLogin').type = senhaLoginVisivel ? "text" : "password";
               this.innerHTML = senhaLoginVisivel ? icons["eye"] : icons["eye_off"];
           };
+
           document.getElementById('imgSenha').onclick = function() {
               senhaWifiVisivel = !senhaWifiVisivel;
               document.getElementById('inpSenha').type = senhaWifiVisivel ? "text" : "password";
               this.innerHTML = senhaWifiVisivel ? icons["eye"] : icons["eye_off"];
           };
+
           document.getElementById('imgPassTk').onclick = function() {
               senhaTokenVisivel = !senhaTokenVisivel;
               document.getElementById('inpPassTk').type = senhaTokenVisivel ? "text" : "password";
               this.innerHTML = senhaTokenVisivel ? icons["eye"] : icons["eye_off"];
           };
+
           document.getElementById('imgPassTkConfirm').onclick = function() {
               senhaTokenConfVisivel = !senhaTokenConfVisivel;
               document.getElementById('inpPassTkConfirm').type = senhaTokenConfVisivel ? "text" : "password";
@@ -488,42 +432,44 @@
           };
 
           document.getElementById('btnAlterarWifi').onclick = function() {
-              // Mostra a animação e solicita o scan ao ESP32
               mostrarAnimacaoBusca();
               ws.send(`SCAN_WIFI`);
-              
               document.getElementById('btnConectarWifi').disabled = false;
               document.getElementById('btnConectarWifi').innerHTML = '<span id="iconWifi"></span>Conectar';
               if (typeof icons !== 'undefined') document.getElementById("iconWifi").innerHTML = icons["wifi"] || "";
               showScreen(divWifi);
           };
           
-          document.getElementById('btnCancelarWifi').onclick = function() { showScreen(divDev); };
-          document.getElementById('btnSairDev').onclick = function() { showScreen(divLogin); document.getElementById('inpLogin').value = ""; };
+          document.getElementById('btnCancelarWifi').onclick = function() {
+              showScreen(divDev);
+          };
+
+          document.getElementById('btnSairDev').onclick = function() {
+              showScreen(divLogin); document.getElementById('inpLogin').value = "";
+          };
 
           const camposVigia = ['dNome', 'dTipo', 'dTempo', 'inpPassTk', 'inpPassTkConfirm'];
-          camposVigia.forEach(id => {
-              document.getElementById(id).addEventListener('input', verificarAlteracoes);
+          camposVigia.forEach(id => {document.getElementById(id).addEventListener('input', verificarAlteracoes);});
+
+          document.getElementById('dTipo').addEventListener('change', () => {
+              atualizarVisibilidadeCampos(); verificarAlteracoes();
           });
-          document.getElementById('dTipo').addEventListener('change', () => { atualizarVisibilidadeCampos(); verificarAlteracoes(); });
-          document.getElementById('authCustom').addEventListener('change', () => { atualizarVisibilidadeCampos(); verificarAlteracoes(); });
+
+          document.getElementById('authCustom').addEventListener('change', () => {
+              atualizarVisibilidadeCampos(); verificarAlteracoes();
+          });
 
           function verificarAlteracoes() {
               if (!deviceInfo) return;
-
               let houveMudanca = false;
               if (document.getElementById('dNome').value !== deviceInfo.dNome) houveMudanca = true;
               if (document.getElementById('dTipo').value != deviceInfo.dTipo) houveMudanca = true;
               if (document.getElementById('dTempo').value != deviceInfo.dTempo) houveMudanca = true;
-              
               const isCustom = document.getElementById('authCustom').checked ? 1 : 0;
               if (isCustom != deviceInfo.useUserToken) houveMudanca = true;
-
               const pass1 = document.getElementById('inpPassTk').value;
               if (pass1 !== deviceInfo.passToken) houveMudanca = true;
-
               const btn = document.getElementById('btnSalvarDev');
-              
               let valido = true;
               if (houveMudanca) {
                   if (isCustom === 1) {
@@ -535,7 +481,6 @@
               } else {
                   valido = false; 
               }
-
               if (valido) {
                   btn.disabled = false;
                   btn.className = "btn-custom";
@@ -549,7 +494,6 @@
               const pass1 = document.getElementById('inpPassTk').value;
               const pass2 = document.getElementById('inpPassTkConfirm').value;
               const useToken = document.getElementById('authCustom').checked ? "1" : "0";
-
               if (useToken === "1") {
                   if (pass1.trim() === "") {
                       alert("A senha exclusiva não pode ficar em branco!");
@@ -560,16 +504,12 @@
                       return;
                   }
               }
-
               const nome = document.getElementById('dNome').value;
               const tipo = document.getElementById('dTipo').value;
               const tempo = document.getElementById('dTempo').value;
-              
               ws.send(`SET_DEV|${nome}|${tipo}|1|${tempo}|${useToken}|${pass1}`);
-              
               this.disabled = true;
               this.innerHTML = "Salvando...";
-
               setTimeout(() => {
                   const btn = document.getElementById('btnSalvarDev');
                   if (btn && btn.innerHTML.includes("Salvando")) {
