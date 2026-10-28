@@ -26,10 +26,10 @@ namespace StorageManager {
         } payload;
         StorageCmd() : id(EventId::NONE) {}
     };
-
     DispConfig config;
     DispState state;
     bool disp_connected = false;
+    char current_ip[16] = "0.0.0.0";
 
     static QueueHandle_t storage_queue = nullptr;
     static SemaphoreHandle_t nvs_mutex = nullptr;

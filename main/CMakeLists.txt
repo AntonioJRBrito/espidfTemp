@@ -7,7 +7,7 @@ idf_component_register(
         "storage_manager.cpp"
         "socket_manager.cpp"
         "web_manager.cpp"
-        # "hue_manager.cpp"
+        "hue_manager.cpp"
         # "mqtt_manager.cpp"
         # "ota_manager.cpp"
         # "device_manager.cpp"
@@ -28,6 +28,7 @@ idf_component_register(
         esp_http_client
         app_update
         esp_partition
+        lwip
 
     EMBED_TXTFILES
         "../data/index.html"

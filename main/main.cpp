@@ -7,7 +7,7 @@
 #include "storage_manager.hpp"
 #include "socket_manager.hpp"
 #include "web_manager.hpp"
-// #include "hue_manager.hpp"
+#include "hue_manager.hpp"
 // #include "mqtt_manager.hpp"
 // #include "device_manager.hpp"
 // #include "ota_manager.hpp"
@@ -21,7 +21,7 @@ extern "C" void app_main(void) {
     StorageManager::init();
     SocketManager::init();
     WebManager::init();
-    // HueManager::init();
+    HueManager::init();
     // MqttManager::init();
     // DeviceManager::init();
     // OtaManager::init();

@@ -37,5 +37,6 @@ namespace StorageManager {
     extern DispConfig config;
     extern DispState state;
     extern bool disp_connected;
+    extern char current_ip[16];
     esp_err_t init();
 }
