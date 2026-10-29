@@ -152,7 +152,11 @@ namespace StorageManager {
     }
 
     static void execute_factory_reset() {
+        ESP_LOGW(TAG, "[DEBUG] 3. execute_factory_reset() chamado. Aguardando nvs_mutex...");
+        
         if (xSemaphoreTake(nvs_mutex, portMAX_DELAY) == pdTRUE) {
+            ESP_LOGW(TAG, "[DEBUG] 4. Mutex obtido! Formatando NVS...");
+            
             nvs_handle_t handle;
             if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
                 nvs_erase_all(handle);
@@ -186,15 +190,22 @@ namespace StorageManager {
                 ESP_LOGI(TAG, "Factory reset concluído.");
             }
             xSemaphoreGive(nvs_mutex);
+            ESP_LOGW(TAG, "[DEBUG] 5. NVS gravada e Mutex liberado.");
         }
+        
+        ESP_LOGW(TAG, "[DEBUG] 6. Disparando STO_DEVSAVED para a rede...");
         EventBus::post(EventDomain::STORAGE, EventId::STO_RELAYSAVED, nullptr, 0, portMAX_DELAY);
-        EventBus::post(EventDomain::STORAGE, EventId::STO_RESETCOMPLETE, nullptr, 0, portMAX_DELAY);
+        EventBus::post(EventDomain::STORAGE, EventId::STO_DEVSAVED, nullptr, 0, portMAX_DELAY);
     }
 
     static void storage_task(void* arg) {
         StorageCmd cmd;
         while (true) {
             if (xQueueReceive(storage_queue, &cmd, portMAX_DELAY) == pdTRUE) {
+                if (cmd.id == EventId::OTA_FACTORYRESET) {
+                    ESP_LOGW(TAG, "[DEBUG] 2. storage_task: Evento lido da fila com sucesso!");
+                }
+                
                 switch (cmd.id) {
                     case EventId::SYS_READYALL:
                         EventBus::post(EventDomain::STORAGE, EventId::STO_COMPLETE, nullptr, 0, portMAX_DELAY);
@@ -208,7 +219,10 @@ namespace StorageManager {
                     case EventId::DEV_RELAYCHANGE:
                         save_relay_to_nvs(cmd.payload.state.relay_state);
                         break;
-                    case EventId::STO_FACTORYRESET:
+                    case EventId::WEB_RELAYNEEDCHANGE:
+                        save_relay_to_nvs(cmd.payload.state.relay_state);
+                        break;
+                    case EventId::OTA_FACTORYRESET:
                         execute_factory_reset();
                         break;
                     default:
@@ -219,9 +233,12 @@ namespace StorageManager {
     }
 
     static void storage_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
+        if (static_cast<EventId>(id) == EventId::OTA_FACTORYRESET) {
+            ESP_LOGW(TAG, "[DEBUG] 1. storage_event_handler: EventBus entregou o evento ao Storage!");
+        }
+
         StorageCmd cmd;
         cmd.id = static_cast<EventId>(id);
-
         if ((cmd.id == EventId::NET_SSIDNEEDCHANGE || cmd.id == EventId::SOC_DEVNEEDCHANGE) && event_data != nullptr) {
             memcpy(&cmd.payload.config, event_data, sizeof(DispConfig));
         } 
@@ -229,10 +246,13 @@ namespace StorageManager {
             const DispState* st = static_cast<const DispState*>(event_data);
             cmd.payload.state.relay_state = st->relay_state;
         }
-
+        else if (cmd.id == EventId::WEB_RELAYNEEDCHANGE && event_data != nullptr) {
+            const bool* st = static_cast<const bool*>(event_data);
+            cmd.payload.state.relay_state = *st;
+        }
         xQueueSend(storage_queue, &cmd, portMAX_DELAY);
     }
-
+    
     esp_err_t init() {
         ESP_LOGI(TAG, "Iniciando StorageManager...");
         nvs_mutex = xSemaphoreCreateMutex();
@@ -334,14 +354,15 @@ namespace StorageManager {
         storage_queue = xQueueCreate(8, sizeof(StorageCmd));
         xTaskCreate(storage_task, "storage_task", 3072, nullptr, 3, nullptr);
 
-        // Registro de Handlers no EventBus (Registra SOCKET em vez de STORAGE)
         EventBus::regHandler(EventDomain::READY, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::NETWORK, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::WEB, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::DEVICE, storage_event_handler, nullptr);
+        EventBus::regHandler(EventDomain::OTA, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::SOCKET, storage_event_handler, nullptr);
 
         EventBus::post(EventDomain::READY, EventId::STO_READY, nullptr, 0, portMAX_DELAY);
         return ESP_OK;
     }
+
 }

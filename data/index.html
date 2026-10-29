@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-PT">
+<html lang="pt-BR">
   <head>
     <title>IA Solucoes</title>
     <meta charset="UTF-8">
@@ -35,6 +35,12 @@
       #divStart{align-items:center;text-align:center;}
       #divStart .form-group{align-items:center;width:auto;margin-bottom:0;}
       #containerWifiSelect { width: 240px; }
+      
+      /* ESTILOS OTA */
+      #progressBar { width: 240px; height: 25px; background-color: #333; border: 1px solid #ccc; border-radius: 4px; overflow: hidden; margin: 10px 0; }
+      #progressBar-fill { height: 100%; width: 0%; background-color: #4CAF50; transition: width 0.3s; }
+      .in_util { width: 240px; text-align: center; }
+      .ota-link { color: #4CAF50; text-decoration: none; font-size: 18px; line-height: 1.5; font-weight: bold; }
     </style>
   </head>
   <body>
@@ -44,13 +50,16 @@
         check: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`,
         eye_off: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>`,
         eye: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>`,
+        zap: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="feather feather-zap"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon></svg>`,
         refresh_cw: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>`,
         save: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"></path><polyline points="17 21 17 13 7 13 7 21"></polyline><polyline points="7 3 7 8 15 8"></polyline></svg>`,
         settings: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle></svg>`,
         wifi: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"></path><path d="M1.42 9a16 16 0 0 1 21.16 0"></path><path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path><line x1="12" y1="20" x2="12.01" y2="20"></line></svg>`,
-        exit: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`
+        exit: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>`,
+        alert_triangle: `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>`
       };
     </script>
+    <!-- TOPO -->
     <div id="divTopo" class="topo"><h2>Sistema de Automação</h2></div>
     <!-- TELA 0: CARREGAMENTO INICIAL -->
     <div id="divStart" class="util" style="display: flex;">
@@ -165,6 +174,11 @@
             <span id="iconCancelar"></span>Sair
           </button>
         </div>
+        <div class="form-group">
+          <button type="button" id="btnAtualizar" class="btn-custom">
+            <span id="iconZap"></span>Atualizar Firmware
+          </button>
+        </div>
       </form>
     </div>
     <!-- TELA 4: MENSAGEM DO SISTEMA -->
@@ -175,6 +189,33 @@
         <h4><span id="txtMessageSub" style="font-size: 15px; color: #aaa; margin-bottom: 25px;">Ação concluída com sucesso.</span></h4>
       </div>
     </div>
+    <!-- TELA 5: ATUALIZAR FIRMWARE -->
+    <div id="divAtualizar" class="util" style="display: none;">
+      <div id="divFirmware" class="in_util" style="color:#aaa;">Buscando versão atual...</div><br>
+      <div class="in_util"><h4>Firmwares Disponíveis</h4></div><br>
+      <div id="divPainel" class="in_util">Aguarde...</div>
+      <div class="custom-separator"><span></span></div>
+      <div class="form-group">
+        <button type="button" id="btnCancelar" class="btn-custom"><span id="iconCancelarOta"></span>Cancelar</button>
+      </div>
+      <div class="form-group">
+        <button type="button" id="btnFabrica" class="btn-custom"><span id="iconFabrica"></span>Reset Fábrica</button>
+      </div>
+    </div>
+    <!-- TELA 6: PROGRESSO DA ATUALIZAÇÃO -->
+    <div id="divProgress" class="util" style="display: none;">
+      <div id="divNewFirmware" class="in_util"></div><br>
+      <h4>Progresso</h4>
+      <div id="progressBar"><div id="progressBar-fill"></div></div>
+      <p id="progressText">0%</p>
+      <br><div id="divMsgFirmware" class="in_util"></div><br>
+      <div id="divBtnFirmware" class="in_util" style="display: none;">
+        <div class="form-group">
+          <button type="button" id="btnSair" class="btn-custom"><span id="iconSairOta"></span>Sair</button>
+        </div>
+      </div>
+    </div>
+    <!-- RODAPÉ -->
     <div class="rodape" id="divRodape"><img src="/img/logomarca.png" width="40px" height="40px" alt="Rodapé"></div>
     <script>
       window.onload = function() {
@@ -190,6 +231,12 @@
               document.getElementById("iconRede").innerHTML = icons["wifi"] || "";
               document.getElementById("iconSave").innerHTML = icons["save"] || "";
               document.getElementById("iconCancelar").innerHTML = icons["exit"] || "";
+              document.getElementById("iconZap").innerHTML = icons["zap"] || "";
+              
+              // Ícones OTA
+              document.getElementById("iconCancelarOta").innerHTML = icons["exit"] || "";
+              document.getElementById("iconSairOta").innerHTML = icons["exit"] || "";
+              document.getElementById("iconFabrica").innerHTML = icons["alert_triangle"] || icons["zap"] || "";
           }
           let currentContext = ""; 
           let deviceInfo = null;   
@@ -201,12 +248,17 @@
           let senhaWifiVisivel = false;
           let senhaTokenVisivel = false;
           let senhaTokenConfVisivel = false;
+          let houveMudancaWifi = false;
           const divStart = document.getElementById("divStart");
           const divLogin = document.getElementById("divLogin");
           const divWifi  = document.getElementById("divWifi");
           const divDev   = document.getElementById("divDev");
           const txtAguarde = document.getElementById("txtAguarde");
           const divMensagem = document.getElementById("divMensagem");
+          
+          // Divs OTA
+          const divAtualizar = document.getElementById("divAtualizar");
+          const divProgress = document.getElementById("divProgress");
 
           ws.onopen = function() {
               ws.send("HOST:" + window.location.hostname);
@@ -258,18 +310,22 @@
                   if (msg === "WIFI_STATUS|OK") {
                       alert("Wi-Fi conectado com sucesso!");
                       document.getElementById('btnConectarWifi').innerHTML = 'Conectado!';
+                      houveMudancaWifi = true;
                       setTimeout(() => {
                           currentContext = "AP:C";
                           document.getElementById('boxAlterarWifi').style.display = 'flex';
                           document.getElementById('boxVoltarWifi').style.display = 'flex';
                           showScreen(divDev);
+                          verificarAlteracoes();
                       }, 1000);
+                      return;
                   }
                   if (msg === "WIFI_STATUS|FAIL") {
                       alert("Falha ao conectar no Wi-Fi. Verifique a senha.");
                       document.getElementById('btnConectarWifi').disabled = false;
                       document.getElementById('btnConectarWifi').innerHTML = '<span id="iconWifi"></span>Conectar';
                       if (typeof icons !== 'undefined') document.getElementById("iconWifi").innerHTML = icons["wifi"] || "";
+                      return;
                   }
                   if (msg === "DEV_STATUS|OK") {
                       document.getElementById('iconMessage').innerHTML = icons["check"] || "";
@@ -284,14 +340,55 @@
                       btn.innerHTML = '<span id="iconSave"></span>Salvar';
                       if (typeof icons !== 'undefined') document.getElementById("iconSave").innerHTML = icons["save"] || "";
                       document.getElementById('inpLogin').value = ""; 
+                      return;
                   }
+                  
+                  // =========================================================
+                  // INTERCETORES DO SISTEMA OTA
+                  // =========================================================
+                  if (msg.startsWith("sendFrmAtual")) {
+                      document.getElementById("divFirmware").innerHTML = msg.substring(12);
+                      return;
+                  }
+                  if (msg.startsWith("firmware")) {
+                      document.getElementById("divPainel").innerHTML = msg.substring(8);
+                      return;
+                  }
+                  if (msg.startsWith("progress")) {
+                      let progresso = parseInt(msg.substring(8));
+                      if (progresso >= 0 && progresso <= 100) {
+                          document.getElementById("progressBar-fill").style.width = progresso + "%";
+                          document.getElementById("progressText").innerText = progresso + "%";
+                      }
+                      if (progresso === 100) {
+                          document.getElementById("divBtnFirmware").style.display = "flex";
+                      }
+                      return;
+                  }
+                  if (msg.startsWith("msgFirmware")) {
+                      document.getElementById("divMsgFirmware").innerHTML = msg.substring(11);
+                      return;
+                  }
+
+                  if (msg.startsWith("sendFabrica")) {
+                      if (msg.substring(11) === "OK") {
+                          document.getElementById('iconMessage').innerHTML = icons["check"] || "";
+                          document.getElementById('txtMessageText').innerText = "Reset Concluído!";
+                          document.getElementById('txtMessageSub').innerText = "O dispositivo foi restaurado para a versão de fábrica. Reconecte-se à rede original.";
+                          showScreen(divMensagem);
+                      } else {
+                          alert("Erro no reset para fábrica!");
+                      }
+                      return;
+                  }
+
               } catch(e) {
                   console.error("Erro WS:", e);
               }
           };
 
           function showScreen(screenDiv) {
-              [divStart, divLogin, divWifi, divDev, divMensagem].forEach(div => {
+              [divStart, divLogin, divWifi, divDev, divMensagem, divAtualizar, divProgress].forEach(div => {
                   div.style.display = (div === screenDiv) ? 'flex' : 'none';
               });
           }
@@ -462,6 +559,7 @@
           function verificarAlteracoes() {
               if (!deviceInfo) return;
               let houveMudanca = false;
+              if (houveMudancaWifi) houveMudanca = true;
               if (document.getElementById('dNome').value !== deviceInfo.dNome) houveMudanca = true;
               if (document.getElementById('dTipo').value != deviceInfo.dTipo) houveMudanca = true;
               if (document.getElementById('dTempo').value != deviceInfo.dTempo) houveMudanca = true;
@@ -521,6 +619,54 @@
                   }
               }, 60000);
           };
+
+          // =========================================================
+          // EVENTOS DOS BOTÕES DO OTA
+          // =========================================================
+          
+          document.getElementById('btnAtualizar').onclick = function() {
+              ws.send("FRM");
+              document.getElementById("divPainel").innerHTML = "Buscando firmwares no servidor...";
+              showScreen(divAtualizar);
+          };
+
+          document.getElementById('btnCancelar').onclick = function() {
+              showScreen(divDev); // Retorna para as configurações
+          };
+
+          document.getElementById('btnSair').onclick = function() {
+              window.location.reload();
+          };
+
+          document.getElementById('btnFabrica').onclick = function() {
+              if (confirm("ATENÇÃO: Deseja realmente restaurar o dispositivo para as configurações de fábrica?")) {
+                  ws.send("RST");
+                  document.getElementById("iconeAguardeStart").style.display = "block";
+                  document.getElementById("txtAguarde").innerText = "Restaurando configurações de fábrica...";
+                  showScreen(divStart); 
+              }
+          };
+
+          // Escuta cliques nos links de firmware gerados dinamicamente
+          document.addEventListener('click', function(e) {
+              let a = e.target.closest && e.target.closest('.ota-link');
+              if (!a) return;
+              e.preventDefault();
+              let fname = a.getAttribute('data-filename');
+              
+              if (confirm("Instalar o firmware: " + fname + "?")) {
+                  document.getElementById("divNewFirmware").innerHTML = 'A instalar: ' + fname;
+                  ws.send('OTA:' + fname);
+                  
+                  // Reinicia a interface da barra de progresso
+                  document.getElementById("progressBar-fill").style.width = "0%";
+                  document.getElementById("progressText").innerText = "0%";
+                  document.getElementById("divMsgFirmware").innerHTML = "A preparar download...";
+                  document.getElementById("divBtnFirmware").style.display = "none";
+                  
+                  showScreen(divProgress);
+              }
+          });
       };
     </script>
   </body>

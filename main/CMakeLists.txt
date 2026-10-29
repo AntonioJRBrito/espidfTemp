@@ -9,7 +9,7 @@ idf_component_register(
         "web_manager.cpp"
         "hue_manager.cpp"
         # "mqtt_manager.cpp"
-        # "ota_manager.cpp"
+        "ota_manager.cpp"
         # "device_manager.cpp"
         #
        
@@ -33,11 +33,6 @@ idf_component_register(
     EMBED_TXTFILES
         "../data/index.html"
         "../data/css/bootstrap.min.css.gz"
-        "../data/ha/description.xml"
-        "../data/ha/device.json"
-        "../data/ha/devices.json"
-        "../data/ha/msearch"
-        "../data/ha/notify"
 
     EMBED_FILES
         "../data/img/logomarca.png"

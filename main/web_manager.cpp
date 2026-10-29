@@ -1,10 +1,6 @@
 #include "web_manager.hpp"
 
 static const char* TAG = "WebManager";
-
-// ==============================================================================
-// TEMPLATES NA FLASH (.rodata)
-// ==============================================================================
 static const char* HUE_DESCRIPTION_XML_TEMPLATE = 
     "<?xml version=\"1.0\" ?>\r\n"
     "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">\r\n"
@@ -24,18 +20,8 @@ static const char* HUE_DESCRIPTION_XML_TEMPLATE =
     "    <presentationURL>setup.html</presentationURL>\r\n"
     "  </device>\r\n"
     "</root>";
-
-static const char* HUE_API_POST_SUCCESS = "[{\"success\":{\"username\":\"apiuser\"}}]";
-
-static const char* HUE_API_PUT_SUCCESS_TEMPLATE = "[{\"success\":{\"/lights/1/state/on\":%s}}]";
-
 static const char* HUE_API_GET_LIGHTS_TEMPLATE = "{\"1\":{\"type\":\"On/off light\",\"name\":\"%s\",\"uniqueid\":\"00:%s:01:00\"}}";  // NAME MAC
-
 static const char* HUE_API_GET_LIGHT_ID_TEMPLATE = "{\"type\":\"On/off light\",\"name\":\"%s\",\"uniqueid\":\"00:%s:01:00\",\"modelid\":\"HASS321\",\"manufacturer\":\"IA Solucoes\",\"productname\":\"E4\",\"state\":{\"on\":%s,\"mode\":\"homeautomation\",\"reachable\":true},\"capabilities\":{\"certified\":false,\"streaming\":{\"renderer\":true,\"proxy\":false}},\"swversion\":\"5.105.0.21169\"}";
-
-// ==============================================================================
-// FICHEIROS EMBUTIDOS
-// ==============================================================================
 extern const uint8_t index_html_start[]              asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]                asm("_binary_index_html_end");
 extern const uint8_t bootstrap_min_css_gz_start[]    asm("_binary_bootstrap_min_css_gz_start");
@@ -48,8 +34,6 @@ extern const uint8_t logomarca_png_end[]             asm("_binary_logomarca_png_
 namespace WebManager {
 
     static httpd_handle_t server = nullptr;
-
-    // Alocação estática para persistência dos ponteiros de rota no ESP-IDF
     static std::string uri_lights;
     static std::string uri_light_wildcard;
 
@@ -140,11 +124,9 @@ namespace WebManager {
         std::string device_id_str = uri.substr(last_slash + 1);
         int device_id = std::stoi(device_id_str);
         if(device_id != 1) { httpd_resp_send_404(req); return ESP_OK; }
-        
         const char* name = StorageManager::config.device_name;
         const char* mac = StorageManager::config.device_mac;
         bool is_on = StorageManager::state.relay_state;
-
         char response[512];
         snprintf(response, sizeof(response), HUE_API_GET_LIGHT_ID_TEMPLATE,
                  (strlen(name) > 0) ? name : "Interruptor", mac, is_on ? "true" : "false");
@@ -161,19 +143,15 @@ namespace WebManager {
         if(last_slash == std::string::npos || uri.substr(last_slash) != "/state") { httpd_resp_send_404(req); return ESP_OK; }
         size_t second_last_slash = uri.rfind('/', last_slash - 1);
         if(second_last_slash == std::string::npos) { httpd_resp_send_404(req); return ESP_OK; }
-        
         std::string device_id_str = uri.substr(second_last_slash + 1, last_slash - second_last_slash - 1);
         int device_id = std::stoi(device_id_str);
         if (device_id != 1) { httpd_resp_send_404(req); return ESP_OK; }
-
         char buf[128] = {0};
         int ret = httpd_req_recv(req, buf, sizeof(buf) - 1);
         if (ret <= 0) { httpd_resp_send_404(req); return ESP_FAIL; }
-
         bool new_state_val = false, state_found = false;
         if (strstr(buf, "\"on\":true") || strstr(buf, "\"on\": true")) { new_state_val = true; state_found = true; } 
         else if (strstr(buf, "\"on\":false") || strstr(buf, "\"on\": false")) { new_state_val = false; state_found = true; }
-
         if (state_found) {
             bool state_payload = new_state_val;
             EventBus::post(EventDomain::WEB, EventId::WEB_RELAYNEEDCHANGE, &state_payload, sizeof(bool));
@@ -186,8 +164,6 @@ namespace WebManager {
         }
         return ESP_OK;
     }
-
-    // ==============================================================================
 
     static void startServer() {
         if (server) return;

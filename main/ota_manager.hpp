@@ -11,13 +11,14 @@
 #include "esp_log.h"
 #include "esp_partition.h"
 #include "esp_crc.h"
+#include "esp_crt_bundle.h"
+#include <algorithm>
+#include "socket_manager.hpp"
 
 namespace OtaManager
 {
-    std::vector<std::string> fetchFirmwareList();
-    esp_err_t handleFrmCommand(int fd);
-    void downloadFirmwareAsync(const std::string& filename,int client_fd);
-    void downloadFirmware(const std::string& filename,int client_fd);
+    void listFirmwareAsync(int client_fd);
+    void downloadFirmwareAsync(const std::string& filename, int client_fd);
     void factoryAsync(int client_fd);
     void print_running_partition();
     esp_err_t init();

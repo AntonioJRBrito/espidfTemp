@@ -12,17 +12,16 @@ namespace SocketManager {
             payload[0] = '\0';
         }
     };
-
     static QueueHandle_t socket_queue = nullptr;
     static httpd_handle_t ws_server = nullptr;
     static bool ws_registered = false;
     static httpd_uri_t ws_uri;
-
     static const int64_t KEEP_INTERVAL_MS = 15 * 1000;
     static esp_timer_handle_t keep_timer = nullptr;
     static int active_fd = -1;
     static bool pending_keep_ack = false;
     static std::mutex client_mutex;
+    static bool pending_commit_reboot = false;
 
     esp_err_t sendToClient(int fd, const char* message) {
         if (!ws_server || !message || fd == -1) return ESP_ERR_INVALID_ARG;
@@ -63,15 +62,22 @@ namespace SocketManager {
 
     static void keep_timer_cb(void* arg) {
         std::lock_guard<std::mutex> lk(client_mutex);
-        if (active_fd == -1) return;
+        if (active_fd == -1) {
+            // Se o socket já fechou nativamente e o Wi-Fi ficou pendente, reinicia!
+            if (pending_commit_reboot) {
+                ESP_LOGW(TAG, "Cliente ausente com Wi-Fi pendente. Reiniciando hardware...");
+                EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVSAVED, nullptr, 0, portMAX_DELAY);
+            }
+            return;
+        }
 
         if (pending_keep_ack) {
             ESP_LOGW(TAG, "[fd:%d] Cliente inativo removido por falta de resposta Keep-Alive", active_fd);
-            if (ws_server != nullptr) {
-                httpd_sess_trigger_close(ws_server, active_fd);
-            }
+            if (ws_server != nullptr) httpd_sess_trigger_close(ws_server, active_fd);
             active_fd = -1;
             pending_keep_ack = false;
+            
+            if (pending_commit_reboot) EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVSAVED, nullptr, 0, portMAX_DELAY);
             return;
         }
 
@@ -79,11 +85,11 @@ namespace SocketManager {
             pending_keep_ack = true;
         } else {
             ESP_LOGE(TAG, "[fd:%d] Falha de envio do keep-alive. Fechando cliente via httpd", active_fd);
-            if (ws_server != nullptr) {
-                httpd_sess_trigger_close(ws_server, active_fd);
-            }
+            if (ws_server != nullptr) httpd_sess_trigger_close(ws_server, active_fd);
             active_fd = -1;
             pending_keep_ack = false;
+            
+            if (pending_commit_reboot) EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVSAVED, nullptr, 0, portMAX_DELAY);
         }
     }
 
@@ -136,7 +142,6 @@ namespace SocketManager {
             ESP_LOGI(TAG, "[fd:%d] Enviando pacote INFO automático", fd);
             sendToClient(fd, info_buf);
 
-            // if (context == "AP:NC" || context == "AP:C") {
             if (context == "AP:NC") {
                 ESP_LOGI(TAG, "Contexto %s. Solicitando varredura via SOCKET domain.", context.c_str());
                 EventBus::post(EventDomain::SOCKET, EventId::SOC_TRYSCAN, nullptr, 0, portMAX_DELAY);
@@ -169,6 +174,22 @@ namespace SocketManager {
 
             ESP_LOGI(TAG, "Recebido SET_DEV no WS. Solicitando gravação ao StorageManager via SOCKET.");
             EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVNEEDCHANGE, &req, sizeof(DispConfig), portMAX_DELAY);
+        }
+        // ==============================================================================
+        // NOVOS COMANDOS OTA INTEGRADOS
+        // ==============================================================================
+        else if (message == "FRM") {
+            ESP_LOGI(TAG, "[fd:%d] Recebido pedido FRM. Solicitando lista de firmwares.", fd);
+            OtaManager::listFirmwareAsync(fd);
+        }
+        else if (message.rfind("OTA:", 0) == 0) {
+            std::string filename = message.substr(4);
+            ESP_LOGI(TAG, "[fd:%d] Recebido pedido OTA para o ficheiro: %s", fd, filename.c_str());
+            OtaManager::downloadFirmwareAsync(filename, fd);
+        }
+        else if (message == "RST") {
+            ESP_LOGI(TAG, "[fd:%d] Recebido pedido RST. Iniciando Factory Reset.", fd);
+            OtaManager::factoryAsync(fd);
         }
     }
 
@@ -249,6 +270,7 @@ namespace SocketManager {
 
                     case static_cast<uint32_t>(EventId::STO_DEVSAVED): {
                         std::lock_guard<std::mutex> lk(client_mutex);
+                        pending_commit_reboot = false;
                         sendToClient(active_fd, "DEV_STATUS|OK");
                         vTaskDelay(pdMS_TO_TICKS(1000));
                         EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVSAVED, nullptr, 0, portMAX_DELAY);
@@ -257,6 +279,7 @@ namespace SocketManager {
 
                     case static_cast<uint32_t>(EventId::STO_WIFISAVED): {
                         std::lock_guard<std::mutex> lk(client_mutex);
+                        pending_commit_reboot = true;
                         sendToClient(active_fd, "WIFI_STATUS|OK");
                         break;
                     }
