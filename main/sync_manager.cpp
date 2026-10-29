@@ -14,10 +14,10 @@ namespace SyncManager
     constexpr uint32_t BIT_HUE = 1u << 4;
     // constexpr uint32_t BIT_MQT = 1u << 5;
     constexpr uint32_t BIT_STO = 1u << 6;
-    // constexpr uint32_t BIT_OTA = 1u << 7;
+    constexpr uint32_t BIT_OTA = 1u << 7;
     static constexpr uint32_t ALL_MASK =
-        BIT_STO | BIT_NET | BIT_WEB | BIT_SOC | BIT_HUE;
-        //  | BIT_DEV | BIT_MQT | BIT_STO | BIT_OTA;
+        BIT_STO | BIT_NET | BIT_WEB | BIT_SOC | BIT_HUE | BIT_OTA;
+        //  | BIT_DEV | BIT_MQT | BIT_STO;
     static uint32_t ready_mask = 0;
     static void onReady(void* domain, esp_event_base_t base, int32_t id, void* arg)
     {
@@ -31,7 +31,7 @@ namespace SyncManager
             eventId == EventId::WEB_READY  ||
             eventId == EventId::HUE_READY  ||
             // eventId == EventId::MQT_READY  ||
-            // eventId == EventId::OTA_READY ||
+            eventId == EventId::OTA_READY ||
             eventId == EventId::STO_READY
            )
         {
@@ -44,7 +44,7 @@ namespace SyncManager
                 case EventId::HUE_READY:  ready_mask |= BIT_HUE; break;
                 // case EventId::MQT_READY:  ready_mask |= BIT_MQT; break;
                 case EventId::STO_READY:  ready_mask |= BIT_STO; break;
-                // case EventId::OTA_READY:  ready_mask |= BIT_OTA; break;
+                case EventId::OTA_READY:  ready_mask |= BIT_OTA; break;
                 default:
                     return;
             }
@@ -53,7 +53,7 @@ namespace SyncManager
         if (ready_mask == ALL_MASK)
         {
             ESP_LOGI(TAG, "→ Todos os domínios prontos: publicando READY_ALL");
-            // OtaManager::print_running_partition();
+            OtaManager::print_running_partition();
             EventBus::post(EventDomain::READY, EventId::SYS_READYALL);
             deinit();
         }
