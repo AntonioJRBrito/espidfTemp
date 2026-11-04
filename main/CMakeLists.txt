@@ -8,7 +8,7 @@ idf_component_register(
         "socket_manager.cpp"
         "web_manager.cpp"
         "hue_manager.cpp"
-        # "mqtt_manager.cpp"
+        "mqtt_manager.cpp"
         "ota_manager.cpp"
         # "device_manager.cpp"
         #

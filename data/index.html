@@ -138,6 +138,14 @@
             <option value="3">Temporizador</option>
           </select>
         </div>
+        <div class="form-group">
+          <label for="dBtn">Tipo de Botão</label>
+          <select id="dBtn">
+              <option value="0">Interruptor (Retentivo)</option>
+              <option value="1">Pulsador (Momentâneo)</option>
+              <option value="2">Sem Botão Externo</option>
+          </select>
+      </div>
         <div class="form-group" id="divTempo" style="display: none;">
           <label for="dTempo">Tempo (segundos):</label>
           <input type="number" name="dTempo" id="dTempo" min="1" max="900">
@@ -458,6 +466,7 @@
               else {labelLogin.innerText = "Senha do Wi-Fi:";}
               document.getElementById('dNome').value = deviceInfo.dNome;
               document.getElementById('dTipo').value = deviceInfo.dTipo;
+              document.getElementById('dBtn').value = deviceInfo.dBtn || "0";
               document.getElementById('dTempo').value = deviceInfo.dTempo;
               document.getElementById('inpPassTk').value = deviceInfo.passToken;
               document.getElementById('inpPassTkConfirm').value = deviceInfo.passToken;
@@ -545,11 +554,15 @@
               showScreen(divLogin); document.getElementById('inpLogin').value = "";
           };
 
-          const camposVigia = ['dNome', 'dTipo', 'dTempo', 'inpPassTk', 'inpPassTkConfirm'];
+          const camposVigia = ['dNome', 'dTipo', 'dBtn', 'dTempo', 'inpPassTk', 'inpPassTkConfirm'];
           camposVigia.forEach(id => {document.getElementById(id).addEventListener('input', verificarAlteracoes);});
 
           document.getElementById('dTipo').addEventListener('change', () => {
               atualizarVisibilidadeCampos(); verificarAlteracoes();
+          });
+
+          document.getElementById('dBtn').addEventListener('change', () => {
+              verificarAlteracoes();
           });
 
           document.getElementById('authCustom').addEventListener('change', () => {
@@ -563,6 +576,7 @@
               if (document.getElementById('dNome').value !== deviceInfo.dNome) houveMudanca = true;
               if (document.getElementById('dTipo').value != deviceInfo.dTipo) houveMudanca = true;
               if (document.getElementById('dTempo').value != deviceInfo.dTempo) houveMudanca = true;
+              if (document.getElementById('dBtn').value != deviceInfo.dBtn) houveMudanca = true;
               const isCustom = document.getElementById('authCustom').checked ? 1 : 0;
               if (isCustom != deviceInfo.useUserToken) houveMudanca = true;
               const pass1 = document.getElementById('inpPassTk').value;
@@ -605,7 +619,8 @@
               const nome = document.getElementById('dNome').value;
               const tipo = document.getElementById('dTipo').value;
               const tempo = document.getElementById('dTempo').value;
-              ws.send(`SET_DEV|${nome}|${tipo}|1|${tempo}|${useToken}|${pass1}`);
+              const btnTipo = document.getElementById('dBtn').value;
+              ws.send(`SET_DEV|${nome}|${tipo}|${btnTipo}|${tempo}|${useToken}|${pass1}`);
               this.disabled = true;
               this.innerHTML = "Salvando...";
               setTimeout(() => {
