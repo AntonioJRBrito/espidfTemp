@@ -2,9 +2,7 @@
 
 static const char* TAG = "NetManager";
 static constexpr uint8_t MAX_TEST_RETRIES = 3;
-
 namespace NetManager {
-
     struct NetCmd {
         EventId id;
         DispConfig config;
@@ -18,14 +16,12 @@ namespace NetManager {
     static DispConfig test_config;
     static char scan_results_buffer[1024] = {0};
     static std::mutex scan_buffer_mutex;
-
     void get_scan_results(char* dest, size_t max_len) {
         if (!dest || max_len == 0) return;
         std::lock_guard<std::mutex> lock(scan_buffer_mutex);
         strncpy(dest, scan_results_buffer, max_len - 1);
         dest[max_len - 1] = '\0';
     }
-
     static void configure_mdns() {
         mdns_free();
         esp_err_t err = mdns_init();
@@ -38,7 +34,6 @@ namespace NetManager {
         mdns_service_add(StorageManager::config.device_name, "_http", "_tcp", 80, nullptr, 0);
         ESP_LOGI(TAG, "mDNS configurado: %s.local", StorageManager::config.device_name);
     }
-
     static void update_softap_config() {
         esp_wifi_deauth_sta(0);
         vTaskDelay(pdMS_TO_TICKS(500));
@@ -47,7 +42,6 @@ namespace NetManager {
         ESP_LOGW(TAG, "Reiniciando agora!");
         esp_restart();
     }
-
     static void start_wifi_ap_sta() {
         wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
         ESP_ERROR_CHECK(esp_wifi_init(&cfg));
@@ -73,7 +67,6 @@ namespace NetManager {
         }
         EventBus::post(EventDomain::NETWORK, EventId::NET_IFOK, nullptr, 0, portMAX_DELAY);
     }
-
     static void start_wifi_scan() {
         wifi_scan_config_t scan_config = {};
         scan_config.ssid = nullptr;
@@ -89,7 +82,6 @@ namespace NetManager {
             ESP_LOGE(TAG, "Falha ao iniciar varredura Wi-Fi: %s", esp_err_to_name(err));
         }
     }
-
     static void try_connect_new_wifi(const DispConfig& req_config) {
         is_testing_new_credentials = true;
         test_retry_count = 0;
@@ -103,7 +95,6 @@ namespace NetManager {
         esp_wifi_connect();
         ESP_LOGI(TAG, "Iniciando teste de conexão na rede: %s", req_config.wifi_ssid);
     }
-
     static void wifi_event_handler(void* arg, esp_event_base_t event_base, int32_t event_id, void* event_data) {
         if (event_base == WIFI_EVENT) {
             switch (event_id) {
@@ -158,6 +149,7 @@ namespace NetManager {
                 case WIFI_EVENT_STA_DISCONNECTED: {
                     StorageManager::disp_connected = false;
                     strcpy(StorageManager::current_ip, "0.0.0.0");
+                    strcpy(StorageManager::central_ip, "0.0.0.0");
                     EventBus::post(EventDomain::NETWORK, EventId::NET_STADISCONNECTED, nullptr, 0, portMAX_DELAY);
                     if (is_testing_new_credentials) {
                         test_retry_count++;
@@ -195,7 +187,6 @@ namespace NetManager {
             }
         }
     }
-
     static void net_task(void* arg) {
         NetCmd cmd;
         while (true) {
@@ -219,7 +210,6 @@ namespace NetManager {
             }
         }
     }
-
     static void net_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
         NetCmd cmd;
         cmd.id = static_cast<EventId>(id);
@@ -230,7 +220,6 @@ namespace NetManager {
             xQueueSend(net_queue, &cmd, portMAX_DELAY);
         }
     }
-
     esp_err_t init() {
         ESP_LOGI(TAG, "Iniciando NetManager...");
         ESP_ERROR_CHECK(esp_netif_init());

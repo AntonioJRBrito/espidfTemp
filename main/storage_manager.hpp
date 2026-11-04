@@ -14,10 +14,8 @@
 #include "event_bus.hpp"
 
 constexpr uint32_t FIXED_PULSE_TIME_MS = 100;
-
 enum class DeviceType : uint8_t { ON_OFF = 1, PULSE = 2, TIMER = 3 };
 enum class ButtonType : uint8_t { SWITCH_BUTTON = 0, PULSE_BUTTON = 1, NO_BUTTON = 2 };
-
 struct DispConfig {
     char device_id[13]       = "";
     char device_mac[18]      = "";
@@ -38,5 +36,6 @@ namespace StorageManager {
     extern DispState state;
     extern bool disp_connected;
     extern char current_ip[16];
+    extern char central_ip[16];
     esp_err_t init();
 }

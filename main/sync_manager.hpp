@@ -4,6 +4,7 @@
 #include "event_bus.hpp"
 #include "esp_err.h"
 #include "ota_manager.hpp"
+#include "esp_log.h"
 
 namespace SyncManager
 {

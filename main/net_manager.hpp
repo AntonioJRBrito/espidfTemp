@@ -1,6 +1,4 @@
 #pragma once
-
-// --- ESP-IDF Headers ---
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
@@ -10,15 +8,11 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
-
-// --- C++ Standard Headers ---
 #include <cstdint>
 #include <cstring>
 #include <cstdio>
 #include <string>
 #include <mutex>
-
-// --- Project & Component Headers ---
 #include "dns_server.h"
 #include "storage_manager.hpp"
 #include "event_bus.hpp"

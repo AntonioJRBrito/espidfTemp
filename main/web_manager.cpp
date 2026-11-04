@@ -30,25 +30,20 @@ extern const uint8_t favicon_ico_start[]             asm("_binary_favicon_ico_st
 extern const uint8_t favicon_ico_end[]               asm("_binary_favicon_ico_end");
 extern const uint8_t logomarca_png_start[]           asm("_binary_logomarca_png_start");
 extern const uint8_t logomarca_png_end[]             asm("_binary_logomarca_png_end");
-
 namespace WebManager {
-
     static httpd_handle_t server = nullptr;
     static std::string uri_lights;
     static std::string uri_light_wildcard;
-
     struct EmbeddedFile {
         const uint8_t* start;
         const uint8_t* end;
         const char* content_type;
         bool is_gzipped = false;
     };
-
     static const EmbeddedFile file_index       = { index_html_start, index_html_end, "text/html" };
     static const EmbeddedFile file_bootstrap   = { bootstrap_min_css_gz_start, bootstrap_min_css_gz_end, "text/css", true };
     static const EmbeddedFile file_favicon     = { favicon_ico_start, favicon_ico_end, "image/x-icon" };
     static const EmbeddedFile file_logomarca   = { logomarca_png_start, logomarca_png_end, "image/png" };
-
     static esp_err_t serve_embedded_file_handler(httpd_req_t* req) {
         const EmbeddedFile* file = static_cast<const EmbeddedFile*>(req->user_ctx);
         if (!file) { httpd_resp_send_404(req); return ESP_ERR_NOT_FOUND; }
@@ -59,7 +54,6 @@ namespace WebManager {
         httpd_resp_send(req, reinterpret_cast<const char*>(file->start), file_size);
         return ESP_OK;
     }
-
     static esp_err_t redirect_to_root_handler(httpd_req_t* req) {
         ESP_LOGI(TAG, "Redirecionando (%s) para a raiz (Captive Portal)", req->uri);
         httpd_resp_set_status(req, "302 Found");
@@ -68,23 +62,19 @@ namespace WebManager {
         httpd_resp_send(req, nullptr, 0);
         return ESP_OK;
     }
-
     static esp_err_t nocontent_handler(httpd_req_t* req) {
         httpd_resp_set_status(req, "204 No Content");
         httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send(req, nullptr, 0);
         return ESP_OK;
     }
-
     static void registerFileUri(const char* uri_str, const EmbeddedFile* file_ctx) {
         httpd_uri_t uri = { .uri = uri_str, .method = HTTP_GET, .handler = serve_embedded_file_handler, .user_ctx = const_cast<EmbeddedFile*>(file_ctx) };
         httpd_register_uri_handler(server, &uri);
     }
-
     static esp_err_t error_404_catch_all_handler(httpd_req_t* req, httpd_err_code_t error) {
         return redirect_to_root_handler(req);
     }
-
     static esp_err_t hue_description_handler(httpd_req_t* req) {
         const char* ip = StorageManager::current_ip;
         const char* id = StorageManager::config.device_id;
@@ -95,7 +85,6 @@ namespace WebManager {
         ESP_LOGI(TAG, "Alexa: GET /description.xml (ID: %s)", id);
         return ESP_OK;
     }
-
     static esp_err_t create_user_handler(httpd_req_t* req) {
         std::string username = std::string(StorageManager::config.device_id);
         std::string response = "[{\"success\":{\"username\":\"" + username + "\"}}]";
@@ -104,7 +93,6 @@ namespace WebManager {
         ESP_LOGI(TAG, "Alexa: POST /api -> Username gerado: %s", username.c_str());
         return ESP_OK;
     }
-
     static esp_err_t list_lights_handler(httpd_req_t* req) {
         const char* name = StorageManager::config.device_name;
         const char* mac = StorageManager::config.device_mac;
@@ -116,7 +104,6 @@ namespace WebManager {
         ESP_LOGI(TAG, "Alexa: GET Lista de Luzes (%s)", req->uri);
         return ESP_OK;
     }
-
     static esp_err_t get_light_handler(httpd_req_t* req) {
         std::string uri(req->uri);
         size_t last_slash = uri.rfind('/');
@@ -135,7 +122,6 @@ namespace WebManager {
         ESP_LOGI(TAG, "Alexa: Estado do device %d retornado", device_id);
         return ESP_OK;
     }
-
     static esp_err_t set_light_handler(httpd_req_t* req) {
         std::string uri(req->uri);
         if(uri.find("/state") == std::string::npos) { httpd_resp_send_404(req); return ESP_OK; }
@@ -154,7 +140,7 @@ namespace WebManager {
         else if (strstr(buf, "\"on\":false") || strstr(buf, "\"on\": false")) { new_state_val = false; state_found = true; }
         if (state_found) {
             bool state_payload = new_state_val;
-            EventBus::post(EventDomain::WEB, EventId::WEB_RELAYNEEDCHANGE, &state_payload, sizeof(bool));
+            EventBus::post(EventDomain::WEB, EventId::WEB_RELAYNEEDCHANGE, &state_payload, sizeof(bool), portMAX_DELAY);
             std::string response = "[{\"success\": {\"/lights/" + device_id_str + "/state/on\": " + (new_state_val ? "true" : "false") + "}}]";
             httpd_resp_set_type(req, "application/json");
             httpd_resp_send(req, response.c_str(), response.length());
@@ -164,7 +150,6 @@ namespace WebManager {
         }
         return ESP_OK;
     }
-
     static void startServer() {
         if (server) return;
         httpd_config_t config = HTTPD_DEFAULT_CONFIG();
@@ -178,9 +163,7 @@ namespace WebManager {
         config.task_priority = tskIDLE_PRIORITY + 2;
         config.stack_size = 4096;
         config.uri_match_fn = httpd_uri_match_wildcard;
-
         if (httpd_start(&server, &config) != ESP_OK) { ESP_LOGE(TAG, "Falha ao iniciar servidor HTTP"); return; }
-
         ESP_LOGI(TAG, "Servidor HTTP executando na porta %d", config.server_port);
         registerFileUri("/", &file_index);
         registerFileUri("/index.html", &file_index);
@@ -188,41 +171,34 @@ namespace WebManager {
         registerFileUri("/img/favicon.ico", &file_favicon);
         registerFileUri("/img/logomarca.png", &file_logomarca);
         registerFileUri("/favicon.ico", &file_favicon);
-
         httpd_uri_t uri_gen204      = { .uri = "/generate_204", .method = HTTP_GET, .handler = redirect_to_root_handler, .user_ctx = nullptr };
         httpd_uri_t uri_hotspot     = { .uri = "/hotspot-detect.html", .method = HTTP_GET, .handler = redirect_to_root_handler, .user_ctx = nullptr };
         httpd_uri_t uri_ncsi        = { .uri = "/ncsi.txt", .method = HTTP_GET, .handler = redirect_to_root_handler, .user_ctx = nullptr };
         httpd_uri_t uri_connecttest = { .uri = "/connecttest.txt", .method = HTTP_GET, .handler = redirect_to_root_handler, .user_ctx = nullptr };
         httpd_uri_t uri_redirect    = { .uri = "/redirect", .method = HTTP_GET, .handler = redirect_to_root_handler, .user_ctx = nullptr };
         httpd_uri_t uri_crl         = { .uri = "/anynet_rootca_4.crl", .method = HTTP_GET, .handler = nocontent_handler, .user_ctx = nullptr };
-
         httpd_register_uri_handler(server, &uri_gen204);
         httpd_register_uri_handler(server, &uri_hotspot);
         httpd_register_uri_handler(server, &uri_ncsi);
         httpd_register_uri_handler(server, &uri_connecttest);
         httpd_register_uri_handler(server, &uri_redirect);
         httpd_register_uri_handler(server, &uri_crl);
-
         std::string username = std::string(StorageManager::config.device_id);
         uri_lights = "/api/" + username + "/lights";
         uri_light_wildcard = "/api/" + username + "/lights/*";
-
         httpd_uri_t uri_desc         = { .uri = "/description.xml", .method = HTTP_GET, .handler = hue_description_handler, .user_ctx = nullptr};
         httpd_uri_t uri_api_post     = { .uri = "/api", .method = HTTP_POST, .handler = create_user_handler, .user_ctx = nullptr };
         httpd_uri_t uri_api_lights   = { .uri = uri_lights.c_str(), .method = HTTP_GET, .handler = list_lights_handler, .user_ctx = nullptr };
         httpd_uri_t uri_api_getlight = { .uri = uri_light_wildcard.c_str(), .method = HTTP_GET, .handler = get_light_handler, .user_ctx = nullptr };
         httpd_uri_t uri_api_setlight = { .uri = uri_light_wildcard.c_str(), .method = HTTP_PUT, .handler = set_light_handler, .user_ctx = nullptr };
-
         httpd_register_uri_handler(server, &uri_desc);
         httpd_register_uri_handler(server, &uri_api_post);
         httpd_register_uri_handler(server, &uri_api_lights);
         httpd_register_uri_handler(server, &uri_api_getlight);
         httpd_register_uri_handler(server, &uri_api_setlight);
-
         httpd_register_err_handler(server, HTTPD_404_NOT_FOUND, error_404_catch_all_handler);
         EventBus::post(EventDomain::WEB, EventId::WEB_STARTED, &server, sizeof(httpd_handle_t));
     }
-
     static void onNetworkEvent(void*, esp_event_base_t, int32_t id, void*) {
         if (static_cast<EventId>(id) == EventId::NET_IFOK) {
             ESP_LOGI(TAG, "NET_IFOK -> Iniciando servidor HTTP");
@@ -230,9 +206,7 @@ namespace WebManager {
             EventBus::unregHandler(EventDomain::NETWORK, &onNetworkEvent);
         }
     }
-
     httpd_handle_t get_server_handle() { return server; }
-
     esp_err_t init() {
         ESP_LOGI(TAG, "Inicializando WebManager...");
         EventBus::regHandler(EventDomain::NETWORK, &onNetworkEvent, nullptr);

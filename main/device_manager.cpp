@@ -1,8 +1,6 @@
-
 #include "device_manager.hpp"
 
 static const char* TAG = "DeviceManager";
-
 namespace DeviceManager{
     // QRCode
     const int minVersion=1;
