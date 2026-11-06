@@ -10,7 +10,7 @@ idf_component_register(
         "hue_manager.cpp"
         "mqtt_manager.cpp"
         "ota_manager.cpp"
-        # "device_manager.cpp"
+        "device_manager.cpp"
         #
        
     INCLUDE_DIRS

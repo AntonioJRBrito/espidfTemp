@@ -55,7 +55,7 @@ namespace MqttManager {
         else if (payload_str.rfind("ACT:", 0) == 0) {
             std::string state_str = payload_str.substr(4);
             bool new_state = (state_str == "1");
-            EventBus::post(EventDomain::HUE, EventId::HUE_RELAYNEEDCHANGE, &new_state, sizeof(bool), pdMS_TO_TICKS(100));
+            EventBus::post(EventDomain::MQTT, EventId::MQT_RELAYNEEDCHANGE, &new_state, sizeof(bool), pdMS_TO_TICKS(100));
         }
     }
     static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_t event_id, void* event_data) {
@@ -77,6 +77,7 @@ namespace MqttManager {
                 break;
             case MQTT_EVENT_SUBSCRIBED:
                 ESP_LOGI(TAG, "Inscrição de tópico confirmada (msg_id=%d)", event->msg_id);
+                EventBus::post(EventDomain::MQTT, EventId::MQT_SUBSCRIBED, nullptr, 0, portMAX_DELAY);
                 break;
             case MQTT_EVENT_DATA:
                 handle_incoming_mqtt_message(event->topic, event->topic_len, event->data, event->data_len);
@@ -110,7 +111,7 @@ namespace MqttManager {
                     is_connected = false;
                 }
                 break;
-            case EventId::STO_RELAYSAVED:
+            case EventId::DEV_STATE:
                 if (is_connected) {
                     char msg[16];
                     snprintf(msg, sizeof(msg), "STA:%d", StorageManager::state.relay_state ? 1 : 0);
@@ -124,7 +125,7 @@ namespace MqttManager {
     esp_err_t init() {
         ESP_LOGI(TAG, "Inicializando MqttManager...");
         EventBus::regHandler(EventDomain::NETWORK, on_system_event, nullptr);
-        EventBus::regHandler(EventDomain::STORAGE, on_system_event, nullptr);
+        EventBus::regHandler(EventDomain::DEVICE, on_system_event, nullptr);
         EventBus::regHandler(EventDomain::HUE, on_system_event, nullptr);
         EventBus::post(EventDomain::READY, EventId::MQT_READY, nullptr, 0, portMAX_DELAY);
         return ESP_OK;
