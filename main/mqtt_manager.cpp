@@ -13,7 +13,9 @@ namespace MqttManager {
         mqtt_cfg.credentials.username = "iacentral";
         mqtt_cfg.credentials.authentication.password = "iapass";
         mqtt_cfg.credentials.client_id = StorageManager::config.device_id;
-        mqtt_cfg.session.keepalive = 15;
+        mqtt_cfg.session.keepalive = 60; 
+        mqtt_cfg.network.reconnect_timeout_ms = 5000;
+        mqtt_cfg.network.disable_auto_reconnect = false;
         mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
         if (mqtt_client == nullptr) {
             ESP_LOGE(TAG, "Falha ao inicializar o cliente MQTT nativo");
@@ -74,6 +76,9 @@ namespace MqttManager {
             case MQTT_EVENT_DISCONNECTED:
                 ESP_LOGI(TAG, "Desconectado do Broker MQTT");
                 is_connected = false;
+                if (mqtt_client != nullptr) {
+                    esp_mqtt_client_reconnect(mqtt_client);
+                }
                 break;
             case MQTT_EVENT_SUBSCRIBED:
                 ESP_LOGI(TAG, "Inscrição de tópico confirmada (msg_id=%d)", event->msg_id);
