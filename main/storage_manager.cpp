@@ -59,8 +59,6 @@ namespace StorageManager {
                     ESP_LOGI(TAG, "Credenciais Wi-Fi salvas na NVS.");
                 }
                 nvs_close(handle);
-            } else {
-                ESP_LOGE(TAG, "Falha ao abrir namespace NVS para Wi-Fi.");
             }
             xSemaphoreGive(nvs_mutex);
         }
@@ -106,8 +104,6 @@ namespace StorageManager {
                     ESP_LOGI(TAG, "Parâmetros do dispositivo salvos na NVS.");
                 }
                 nvs_close(handle);
-            } else {
-                ESP_LOGE(TAG, "Falha ao abrir namespace NVS para Parâmetros.");
             }
             xSemaphoreGive(nvs_mutex);
         }
@@ -122,7 +118,6 @@ namespace StorageManager {
                         nvs_commit(handle);
                         state.relay_state = new_state;
                         ESP_LOGI(TAG, "Estado do relé (%d) salvo na NVS.", new_state);
-                        EventBus::post(EventDomain::STORAGE, EventId::STO_RELAYSAVED, nullptr, 0, portMAX_DELAY);
                     }
                     nvs_close(handle);
                 }
@@ -131,9 +126,7 @@ namespace StorageManager {
         }
     }
     static void execute_factory_reset() {
-        ESP_LOGW(TAG, "[DEBUG] 3. execute_factory_reset() chamado. Aguardando nvs_mutex...");
         if (xSemaphoreTake(nvs_mutex, portMAX_DELAY) == pdTRUE) {
-            ESP_LOGW(TAG, "[DEBUG] 4. Mutex obtido! Formatando NVS...");
             nvs_handle_t handle;
             if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
                 nvs_erase_all(handle);
@@ -143,7 +136,7 @@ namespace StorageManager {
             init_device_identity();
             snprintf(config.device_name, sizeof(config.device_name), "DOF_%s", config.device_id);
             config.dev_type = DeviceType::ON_OFF;
-            config.btn_type = ButtonType::SWITCH_BUTTON;
+            config.btn_type = ButtonType::NO_BUTTON; // Padrão seguro definido para placas virgens
             config.timer_time_sec = 10;
             config.use_internal_pass = false;
             config.wifi_ssid[0] = '\0';
@@ -165,9 +158,7 @@ namespace StorageManager {
                 ESP_LOGI(TAG, "Factory reset concluído.");
             }
             xSemaphoreGive(nvs_mutex);
-            ESP_LOGW(TAG, "[DEBUG] 5. NVS gravada e Mutex liberado.");
         }
-        ESP_LOGW(TAG, "[DEBUG] 6. Disparando STO_DEVSAVED para a rede...");
         EventBus::post(EventDomain::STORAGE, EventId::STO_RELAYSAVED, nullptr, 0, portMAX_DELAY);
         EventBus::post(EventDomain::STORAGE, EventId::STO_DEVSAVED, nullptr, 0, portMAX_DELAY);
     }
@@ -175,9 +166,6 @@ namespace StorageManager {
         StorageCmd cmd;
         while (true) {
             if (xQueueReceive(storage_queue, &cmd, portMAX_DELAY) == pdTRUE) {
-                if (cmd.id == EventId::OTA_FACTORYRESET) {
-                    ESP_LOGW(TAG, "[DEBUG] 2. storage_task: Evento lido da fila com sucesso!");
-                }
                 switch (cmd.id) {
                     case EventId::SYS_READYALL:
                         EventBus::post(EventDomain::STORAGE, EventId::STO_COMPLETE, nullptr, 0, portMAX_DELAY);
@@ -189,13 +177,7 @@ namespace StorageManager {
                         save_dev_params_to_nvs(cmd.payload.config);
                         break;
                     case EventId::DEV_RELAYCHANGE:
-                        save_relay_to_nvs(cmd.payload.state.relay_state);
-                        break;
-                    case EventId::WEB_RELAYNEEDCHANGE:
-                        save_relay_to_nvs(cmd.payload.state.relay_state);
-                        break;
-                    case EventId::HUE_RELAYNEEDCHANGE:
-                        save_relay_to_nvs(cmd.payload.state.relay_state);
+                        save_relay_to_nvs(StorageManager::state.relay_state);
                         break;
                     case EventId::OTA_FACTORYRESET:
                         execute_factory_reset();
@@ -207,26 +189,11 @@ namespace StorageManager {
         }
     }
     static void storage_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
-        if (static_cast<EventId>(id) == EventId::OTA_FACTORYRESET) {
-            ESP_LOGW(TAG, "[DEBUG] 1. storage_event_handler: EventBus entregou o evento ao Storage!");
-        }
         StorageCmd cmd;
         cmd.id = static_cast<EventId>(id);
         if ((cmd.id == EventId::NET_SSIDNEEDCHANGE || cmd.id == EventId::SOC_DEVNEEDCHANGE) && event_data != nullptr) {
             memcpy(&cmd.payload.config, event_data, sizeof(DispConfig));
         } 
-        else if (cmd.id == EventId::DEV_RELAYCHANGE && event_data != nullptr) {
-            const DispState* st = static_cast<const DispState*>(event_data);
-            cmd.payload.state.relay_state = st->relay_state;
-        }
-        else if (cmd.id == EventId::WEB_RELAYNEEDCHANGE && event_data != nullptr) {
-            const bool* st = static_cast<const bool*>(event_data);
-            cmd.payload.state.relay_state = *st;
-        }
-        else if (cmd.id == EventId::HUE_RELAYNEEDCHANGE && event_data != nullptr) {
-            const bool* st = static_cast<const bool*>(event_data);
-            cmd.payload.state.relay_state = *st;
-        }
         xQueueSend(storage_queue, &cmd, portMAX_DELAY);
     }
     esp_err_t init() {
@@ -242,7 +209,7 @@ namespace StorageManager {
         init_device_identity();
         snprintf(config.device_name, sizeof(config.device_name), "DOF_%s", config.device_id);
         config.dev_type = DeviceType::ON_OFF;
-        config.btn_type = ButtonType::SWITCH_BUTTON;
+        config.btn_type = ButtonType::NO_BUTTON; 
         config.timer_time_sec = 10;
         config.use_internal_pass = false;
         config.wifi_ssid[0] = '\0';
@@ -270,14 +237,28 @@ namespace StorageManager {
             }
             uint8_t dev_type_val = 0;
             if (nvs_get_u8(handle, KEY_DEV_TYPE, &dev_type_val) == ESP_OK) {
-                config.dev_type = static_cast<DeviceType>(dev_type_val);
+                if (dev_type_val >= 1 && dev_type_val <= 3) {
+                    config.dev_type = static_cast<DeviceType>(dev_type_val);
+                } else {
+                    ESP_LOGW(TAG, "DeviceType corrompido (%d). Forçando ON_OFF (1).", dev_type_val);
+                    config.dev_type = DeviceType::ON_OFF;
+                    nvs_set_u8(handle, KEY_DEV_TYPE, static_cast<uint8_t>(config.dev_type));
+                    need_commit = true;
+                }
             } else {
                 nvs_set_u8(handle, KEY_DEV_TYPE, static_cast<uint8_t>(config.dev_type));
                 need_commit = true;
             }
             uint8_t btn_type_val = 0;
             if (nvs_get_u8(handle, KEY_DEV_BTN, &btn_type_val) == ESP_OK) {
-                config.btn_type = static_cast<ButtonType>(btn_type_val);
+                if (btn_type_val <= 2) {
+                    config.btn_type = static_cast<ButtonType>(btn_type_val);
+                } else {
+                    ESP_LOGW(TAG, "ButtonType corrompido (%d). Forçando NO_BUTTON (2).", btn_type_val);
+                    config.btn_type = ButtonType::NO_BUTTON;
+                    nvs_set_u8(handle, KEY_DEV_BTN, static_cast<uint8_t>(config.btn_type));
+                    need_commit = true;
+                }
             } else {
                 nvs_set_u8(handle, KEY_DEV_BTN, static_cast<uint8_t>(config.btn_type));
                 need_commit = true;
@@ -307,7 +288,7 @@ namespace StorageManager {
             }
             if (need_commit) {
                 nvs_commit(handle);
-                ESP_LOGI(TAG, "Chaves padrão gravadas na NVS.");
+                ESP_LOGI(TAG, "Chaves padrão e/ou recuperadas gravadas na NVS.");
             }
             nvs_close(handle);
         }
@@ -315,11 +296,9 @@ namespace StorageManager {
         xTaskCreate(storage_task, "storage_task", 3072, nullptr, 3, nullptr);
         EventBus::regHandler(EventDomain::READY, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::NETWORK, storage_event_handler, nullptr);
-        EventBus::regHandler(EventDomain::WEB, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::DEVICE, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::OTA, storage_event_handler, nullptr);
         EventBus::regHandler(EventDomain::SOCKET, storage_event_handler, nullptr);
-        EventBus::regHandler(EventDomain::HUE, storage_event_handler, nullptr);
         EventBus::post(EventDomain::READY, EventId::STO_READY, nullptr, 0, portMAX_DELAY);
         return ESP_OK;
     }

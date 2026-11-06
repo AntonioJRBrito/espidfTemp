@@ -4,7 +4,7 @@ static const char* TAG = "SyncManager";
 namespace SyncManager
 {
     constexpr uint32_t BIT_NET = 1u << 0;
-    // constexpr uint32_t BIT_DEV = 1u << 1;
+    constexpr uint32_t BIT_DEV = 1u << 1;
     constexpr uint32_t BIT_SOC = 1u << 2;
     constexpr uint32_t BIT_WEB = 1u << 3;
     constexpr uint32_t BIT_HUE = 1u << 4;
@@ -12,8 +12,7 @@ namespace SyncManager
     constexpr uint32_t BIT_STO = 1u << 6;
     constexpr uint32_t BIT_OTA = 1u << 7;
     static constexpr uint32_t ALL_MASK =
-        BIT_STO | BIT_NET | BIT_WEB | BIT_SOC | BIT_HUE | BIT_OTA | BIT_MQT;
-        //  | BIT_DEV;
+        BIT_STO | BIT_NET | BIT_WEB | BIT_SOC | BIT_HUE | BIT_OTA | BIT_MQT | BIT_DEV;
     static uint32_t ready_mask = 0;
     static void onReady(void* domain, esp_event_base_t base, int32_t id, void* arg)
     {
@@ -22,7 +21,7 @@ namespace SyncManager
         if (eventId == EventId::SYS_READYALL) return;
         if (
             eventId == EventId::NET_READY  ||
-            // eventId == EventId::DEV_READY  ||
+            eventId == EventId::DEV_READY  ||
             eventId == EventId::SOC_READY  ||
             eventId == EventId::WEB_READY  ||
             eventId == EventId::HUE_READY  ||
@@ -34,7 +33,7 @@ namespace SyncManager
             switch (eventId)
             {
                 case EventId::NET_READY:  ready_mask |= BIT_NET; break;
-                // case EventId::DEV_READY:  ready_mask |= BIT_DEV; break;
+                case EventId::DEV_READY:  ready_mask |= BIT_DEV; break;
                 case EventId::SOC_READY:  ready_mask |= BIT_SOC; break;
                 case EventId::WEB_READY:  ready_mask |= BIT_WEB; break;
                 case EventId::HUE_READY:  ready_mask |= BIT_HUE; break;
