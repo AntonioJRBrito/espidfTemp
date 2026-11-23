@@ -111,16 +111,28 @@ namespace StorageManager {
     }
     static void save_relay_to_nvs(bool new_state) {
         if (xSemaphoreTake(nvs_mutex, portMAX_DELAY) == pdTRUE) {
-            if (state.relay_state != new_state) {
-                nvs_handle_t handle;
-                if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
-                    if (nvs_set_u8(handle, KEY_RELAY_ST, new_state ? 1 : 0) == ESP_OK) {
-                        nvs_commit(handle);
-                        state.relay_state = new_state;
-                        ESP_LOGI(TAG, "Estado do relé (%d) salvo na NVS.", new_state);
-                    }
-                    nvs_close(handle);
+            nvs_handle_t handle;
+            if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
+                bool need_commit = false;
+                if (state.relay_state != new_state) {
+                    nvs_set_u8(handle, KEY_RELAY_ST, new_state ? 1 : 0);
+                    state.relay_state = new_state;
+                    need_commit = true;
+                    ESP_LOGI(TAG, "Estado do relé (%d) salvo na NVS.", new_state);
                 }
+                if (config.dev_type == DeviceType::DIMMER) {
+                    uint32_t saved_timer = 0;
+                    nvs_get_u32(handle, KEY_DEV_TIMER, &saved_timer);
+                    if (saved_timer != config.timer_time_sec) {
+                        nvs_set_u32(handle, KEY_DEV_TIMER, config.timer_time_sec);
+                        need_commit = true;
+                        ESP_LOGI(TAG, "Brilho (%lu) salvo na NVS.", config.timer_time_sec);
+                    }
+                }
+                if (need_commit) {
+                    nvs_commit(handle);
+                }
+                nvs_close(handle);
             }
             xSemaphoreGive(nvs_mutex);
         }
@@ -237,7 +249,7 @@ namespace StorageManager {
             }
             uint8_t dev_type_val = 0;
             if (nvs_get_u8(handle, KEY_DEV_TYPE, &dev_type_val) == ESP_OK) {
-                if (dev_type_val >= 1 && dev_type_val <= 3) {
+                if (dev_type_val >= 1 && dev_type_val <= 4) {
                     config.dev_type = static_cast<DeviceType>(dev_type_val);
                 } else {
                     ESP_LOGW(TAG, "DeviceType corrompido (%d). Forçando ON_OFF (1).", dev_type_val);

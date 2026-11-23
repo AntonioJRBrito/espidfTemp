@@ -22,6 +22,7 @@ static const char* HUE_DESCRIPTION_XML_TEMPLATE =
     "</root>";
 static const char* HUE_API_GET_LIGHTS_TEMPLATE = "{\"1\":{\"type\":\"On/off light\",\"name\":\"%s\",\"uniqueid\":\"00:%s:01:00\"}}";  // NAME MAC
 static const char* HUE_API_GET_LIGHT_ID_TEMPLATE = "{\"type\":\"On/off light\",\"name\":\"%s\",\"uniqueid\":\"00:%s:01:00\",\"modelid\":\"HASS321\",\"manufacturer\":\"IA Solucoes\",\"productname\":\"E4\",\"state\":{\"on\":%s,\"mode\":\"homeautomation\",\"reachable\":true},\"capabilities\":{\"certified\":false,\"streaming\":{\"renderer\":true,\"proxy\":false}},\"swversion\":\"5.105.0.21169\"}";
+static const char* HUE_API_GET_DIMMER_ID_TEMPLATE = "{\"type\":\"On/off light\",\"name\":\"%s\",\"uniqueid\":\"00:%s:01:00\",\"modelid\":\"HASS321\",\"manufacturer\":\"IA Solucoes\",\"productname\":\"E4\",\"state\":{\"on\":%s,\"bri\":%d,\"mode\":\"homeautomation\",\"reachable\":true},\"capabilities\":{\"certified\":false,\"streaming\":{\"renderer\":true,\"proxy\":false}},\"swversion\":\"5.105.0.21169\"}";
 extern const uint8_t index_html_start[]              asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]                asm("_binary_index_html_end");
 extern const uint8_t bootstrap_min_css_gz_start[]    asm("_binary_bootstrap_min_css_gz_start");
@@ -109,14 +110,20 @@ namespace WebManager {
         size_t last_slash = uri.rfind('/');
         if(last_slash == std::string::npos) { httpd_resp_send_404(req); return ESP_OK; }
         std::string device_id_str = uri.substr(last_slash + 1);
-        int device_id = std::stoi(device_id_str);
+        int device_id = atoi(device_id_str.c_str());
         if(device_id != 1) { httpd_resp_send_404(req); return ESP_OK; }
         const char* name = StorageManager::config.device_name;
         const char* mac = StorageManager::config.device_mac;
         bool is_on = StorageManager::state.relay_state;
+        const int dimmer_brightness = (StorageManager::config.timer_time_sec * 254 + 50) / 100;
         char response[512];
-        snprintf(response, sizeof(response), HUE_API_GET_LIGHT_ID_TEMPLATE,
-                 (strlen(name) > 0) ? name : "Interruptor", mac, is_on ? "true" : "false");
+        if(StorageManager::config.dev_type == DeviceType::DIMMER) {
+            snprintf(response, sizeof(response), HUE_API_GET_DIMMER_ID_TEMPLATE,
+                     (strlen(name) > 0) ? name : "Interruptor", mac, is_on ? "true" : "false", dimmer_brightness);
+        } else {
+            snprintf(response, sizeof(response), HUE_API_GET_LIGHT_ID_TEMPLATE,
+                     (strlen(name) > 0) ? name : "Interruptor", mac, is_on ? "true" : "false");
+        }
         httpd_resp_set_type(req, "application/json");
         httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
         ESP_LOGI(TAG, "Alexa: Estado do device %d retornado", device_id);
@@ -130,7 +137,7 @@ namespace WebManager {
         size_t second_last_slash = uri.rfind('/', last_slash - 1);
         if(second_last_slash == std::string::npos) { httpd_resp_send_404(req); return ESP_OK; }
         std::string device_id_str = uri.substr(second_last_slash + 1, last_slash - second_last_slash - 1);
-        int device_id = std::stoi(device_id_str);
+        int device_id = atoi(device_id_str.c_str());
         if (device_id != 1) { httpd_resp_send_404(req); return ESP_OK; }
         char buf[128] = {0};
         int ret = httpd_req_recv(req, buf, sizeof(buf) - 1);
@@ -145,6 +152,16 @@ namespace WebManager {
             httpd_resp_set_type(req, "application/json");
             httpd_resp_send(req, response.c_str(), response.length());
             ESP_LOGI(TAG, "Alexa: Device %d alterado para %s", device_id, new_state_val ? "ON" : "OFF");
+            if (StorageManager::config.dev_type == DeviceType::DIMMER && strstr(buf, "bri")) {
+                int new_brightness = 0;
+                const char* bri_ptr = strstr(buf, "\"bri\":");
+                if (bri_ptr) { sscanf(bri_ptr, "\"bri\":%d", &new_brightness); }
+                if (new_brightness < 0) new_brightness = 0;
+                if (new_brightness > 254) new_brightness = 254;
+                new_brightness = (new_brightness * 100 + 127) / 254;
+                EventBus::post(EventDomain::WEB, EventId::WEB_DIMMERNEEDCHANGE, &new_brightness, sizeof(int), portMAX_DELAY);
+                ESP_LOGI(TAG, "Alexa: Device %d brilho alterado para %d", device_id, new_brightness);
+            }
         } else {
             httpd_resp_send(req, "[{\"success\":{\"/lights/1/state/on\":true}}]", HTTPD_RESP_USE_STRLEN);
         }
