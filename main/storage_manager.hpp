@@ -14,7 +14,7 @@
 #include "event_bus.hpp"
 
 constexpr uint32_t FIXED_PULSE_TIME_MS = 100;
-enum class DeviceType : uint8_t { ON_OFF = 1, PULSE = 2, TIMER = 3 };
+enum class DeviceType : uint8_t { ON_OFF = 1, PULSE = 2, TIMER = 3, DIMMER = 4 };
 enum class ButtonType : uint8_t { SWITCH_BUTTON = 0, PULSE_BUTTON = 1, NO_BUTTON = 2 };
 struct DispConfig {
     char device_id[13]       = "";

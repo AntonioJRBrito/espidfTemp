@@ -59,6 +59,13 @@ namespace MqttManager {
             bool new_state = (state_str == "1");
             EventBus::post(EventDomain::MQTT, EventId::MQT_RELAYNEEDCHANGE, &new_state, sizeof(bool), pdMS_TO_TICKS(100));
         }
+        else if (payload_str.rfind("BRG:", 0) == 0) {
+            std::string brg_str = payload_str.substr(4);
+            int new_brightness = atoi(brg_str.c_str());
+            if (new_brightness < 0) new_brightness = 0;
+            if (new_brightness > 100) new_brightness = 100;
+            EventBus::post(EventDomain::MQTT, EventId::MQT_DIMMERNEEDCHANGE, &new_brightness, sizeof(int), pdMS_TO_TICKS(100));
+        }
     }
     static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_t event_id, void* event_data) {
         esp_mqtt_event_handle_t event = static_cast<esp_mqtt_event_handle_t>(event_data);
@@ -121,6 +128,11 @@ namespace MqttManager {
                     char msg[16];
                     snprintf(msg, sizeof(msg), "STA:%d", StorageManager::state.relay_state ? 1 : 0);
                     publish_to_broker(msg);
+                    if (StorageManager::config.dev_type == DeviceType::DIMMER) {
+                        char msg_brg[16];
+                        snprintf(msg_brg, sizeof(msg_brg), "BRG:%lu", StorageManager::config.timer_time_sec);
+                        publish_to_broker(msg_brg);
+                    }
                 }
                 break;
             default:
