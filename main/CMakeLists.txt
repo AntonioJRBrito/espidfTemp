@@ -12,8 +12,6 @@ idf_component_register(
         "ota_manager.cpp"
         "device_manager.cpp"
         #
-        #
-        #
        
     INCLUDE_DIRS
         "."
