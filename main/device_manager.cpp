@@ -8,7 +8,7 @@ namespace DeviceManager {
     static bool is_network_connected = false; 
     static bool hardware_initialized = false;
     static bool led_blink_state = false;
-    #define LED_ON_STATE  1  
+    #define LED_ON_STATE  1
     #define LED_OFF_STATE 0
     volatile int estado_dimmer = 0;
     volatile uint64_t atraso_pulso_us = 0;
@@ -201,8 +201,8 @@ namespace DeviceManager {
         ButtonType btn_type = StorageManager::config.btn_type;
         gpio_reset_pin(BUTTON_GPIO);
         gpio_set_direction(BUTTON_GPIO, GPIO_MODE_INPUT);
-        // gpio_set_pull_mode(BUTTON_GPIO, GPIO_FLOATING); 
-        gpio_set_pull_mode(BUTTON_GPIO, GPIO_PULLUP_ONLY);
+        gpio_set_pull_mode(BUTTON_GPIO, GPIO_FLOATING); 
+        // gpio_set_pull_mode(BUTTON_GPIO, GPIO_PULLUP_ONLY);
         if (dev_type == DeviceType::DIMMER) {
             ESP_LOGI(TAG, "Modo DIMMER ativo. Configurando Zero-Cross e GPTimer...");
             gpio_config_t zc_conf = {};
