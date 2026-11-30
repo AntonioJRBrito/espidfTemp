@@ -16,16 +16,13 @@ namespace StorageManager {
         DispConfig config;
         StorageCmd() : id(EventId::NONE) {}
     };
-
     DispConfig config;
     DispState state;
     bool disp_connected = false;
     char current_ip[16] = "0.0.0.0";
     char central_ip[16] = "0.0.0.0";
-
     static QueueHandle_t storage_queue = nullptr;
     static SemaphoreHandle_t nvs_mutex = nullptr;
-
     static void init_device_identity() {
         uint8_t mac[6];
         esp_efuse_mac_get_default(mac);
@@ -36,7 +33,6 @@ namespace StorageManager {
                  "%02X%02X%02X%02X%02X%02X", 
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
     }
-
     static void set_default_values() {
         init_device_identity();
         snprintf(config.device_name, sizeof(config.device_name), "SEN_%s", config.device_id);
@@ -50,7 +46,6 @@ namespace StorageManager {
         state.humidity = 0;
         state.alarm_state = 0;
     }
-
     static void save_wifi_to_nvs(const DispConfig& new_config) {
         if (xSemaphoreTake(nvs_mutex, portMAX_DELAY) == pdTRUE) {
             nvs_handle_t handle;
@@ -78,7 +73,6 @@ namespace StorageManager {
         }
         EventBus::post(EventDomain::STORAGE, EventId::STO_WIFISAVED, nullptr, 0, portMAX_DELAY);
     }
-
     static void save_dev_params_to_nvs(const DispConfig& new_config) {
         if (xSemaphoreTake(nvs_mutex, portMAX_DELAY) == pdTRUE) {
             nvs_handle_t handle;
@@ -121,7 +115,6 @@ namespace StorageManager {
         }
         EventBus::post(EventDomain::STORAGE, EventId::STO_DEVSAVED, nullptr, 0, portMAX_DELAY);
     }
-
     static void execute_factory_reset() {
         if (xSemaphoreTake(nvs_mutex, portMAX_DELAY) == pdTRUE) {
             nvs_handle_t handle;
@@ -147,7 +140,6 @@ namespace StorageManager {
         }
         EventBus::post(EventDomain::STORAGE, EventId::STO_DEVSAVED, nullptr, 0, portMAX_DELAY);
     }
-
     static void storage_task(void* arg) {
         StorageCmd cmd;
         while (true) {
@@ -171,7 +163,6 @@ namespace StorageManager {
             }
         }
     }
-
     static void storage_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
         StorageCmd cmd;
         cmd.id = static_cast<EventId>(id);
@@ -180,7 +171,6 @@ namespace StorageManager {
         } 
         xQueueSend(storage_queue, &cmd, portMAX_DELAY);
     }
-
     esp_err_t init() {
         ESP_LOGI(TAG, "Iniciando StorageManager...");
         nvs_mutex = xSemaphoreCreateMutex();
@@ -191,14 +181,11 @@ namespace StorageManager {
             err = nvs_flash_init();
         }
         if (err != ESP_OK) return err;
-
         set_default_values();
-
         nvs_handle_t handle;
         if (nvs_open(NVS_NAMESPACE, NVS_READWRITE, &handle) == ESP_OK) {
             bool need_commit = false;
             size_t size = 0;
-
             size = sizeof(config.wifi_ssid);
             if (nvs_get_str(handle, KEY_WIFI_SSID, config.wifi_ssid, &size) != ESP_OK) {
                 nvs_set_str(handle, KEY_WIFI_SSID, config.wifi_ssid);
@@ -250,7 +237,6 @@ namespace StorageManager {
             }
             nvs_close(handle);
         }
-
         storage_queue = xQueueCreate(8, sizeof(StorageCmd));
         xTaskCreate(storage_task, "storage_task", 3072, nullptr, 3, nullptr);
         EventBus::regHandler(EventDomain::READY, storage_event_handler, nullptr);
