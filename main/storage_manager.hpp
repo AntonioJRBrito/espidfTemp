@@ -13,9 +13,8 @@
 #include <cstdio>
 #include "event_bus.hpp"
 
-constexpr uint32_t FIXED_PULSE_TIME_MS = 100;
-enum class DeviceType : uint8_t { ON_OFF = 1, PULSE = 2, TIMER = 3, DIMMER = 4 };
-enum class ButtonType : uint8_t { SWITCH_BUTTON = 0, PULSE_BUTTON = 1, NO_BUTTON = 2 };
+enum class AlarmMode : uint8_t { NO_ALARM = 0, ABOVE = 1, BELOW = 2 };
+
 struct DispConfig {
     char device_id[13]       = "";
     char device_mac[18]      = "";
@@ -24,13 +23,16 @@ struct DispConfig {
     char wifi_pass[64]       = "";
     char internal_pass[64]   = "";
     bool use_internal_pass   = false;
-    DeviceType dev_type      = DeviceType::ON_OFF;
-    ButtonType btn_type      = ButtonType::SWITCH_BUTTON;
-    uint32_t timer_time_sec  = 10;
+    AlarmMode alarm_mode     = AlarmMode::NO_ALARM;
+    int8_t alarm_temp        = 30;
 };
+
 struct DispState {
-    bool relay_state = false;
+    int8_t temperature   = 0;
+    int8_t humidity      = 0;
+    uint8_t alarm_state  = 0;
 };
+
 namespace StorageManager {
     extern DispConfig config;
     extern DispState state;

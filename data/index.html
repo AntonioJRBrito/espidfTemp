@@ -39,6 +39,13 @@
       #progressBar-fill { height: 100%; width: 0%; background-color: #4CAF50; transition: width 0.3s; }
       .in_util { width: 240px; text-align: center; }
       .ota-link { color: #4CAF50; text-decoration: none; font-size: 18px; line-height: 1.5; font-weight: bold; }
+      /* Painel discreto de telemetria */
+      .sensor-bar { width: 240px; display: flex; justify-content: space-between; align-items: center; background: #161616; border: 1px solid #333; border-radius: 6px; padding: 8px 12px; margin-bottom: 14px; box-sizing: border-box; }
+      .sensor-item { display: flex; flex-direction: column; align-items: center; }
+      .sensor-lbl { font-size: 11px; color: #999; text-transform: uppercase; letter-spacing: 0.5px; }
+      .sensor-val { font-size: 16px; font-weight: bold; color: #fff; margin-top: 2px; }
+      .alarm-dot { width: 12px; height: 12px; border-radius: 50%; background: #2e7d32; margin-top: 5px; transition: background 0.3s, box-shadow 0.3s; }
+      .alarm-dot.active { background: #ff2a2a; box-shadow: 0 0 6px #ff2a2a, 0 0 12px #ff0000; }
     </style>
   </head>
   <body>
@@ -114,8 +121,22 @@
         </div>
       </form>
     </div>
-    <!-- TELA 3: CONFIGURAÇÃO DO DISPOSITIVO -->
+    <!-- TELA 3: CONFIGURAÇÃO DO SENSOR -->
     <div id="divDev" class="util" style="display: none;">
+      <div class="sensor-bar">
+        <div class="sensor-item">
+          <span class="sensor-lbl">Temp</span>
+          <span class="sensor-val" id="valTemp">-- °C</span>
+        </div>
+        <div class="sensor-item">
+          <span class="sensor-lbl">Umidade</span>
+          <span class="sensor-val" id="valHum">-- %</span>
+        </div>
+        <div class="sensor-item">
+          <span class="sensor-lbl">Alarme</span>
+          <span class="alarm-dot" id="valAlarm" title="Inativo"></span>
+        </div>
+      </div>
       <form id="formDev">
         <div class="form-group" id="boxAlterarWifi" style="display: none;">
           <button type="button" id="btnAlterarWifi" class="btn-custom">
@@ -124,29 +145,20 @@
           <div class="custom-separator"><span></span></div>
         </div>
         <div class="form-group">
-          <label for="dNome">Nome do Dispositivo:</label>
-          <input type="text" name="dNome" id="dNome" required maxlength="50">
+          <label for="dNome">Nome do Sensor:</label>
+          <input type="text" name="dNome" id="dNome" required maxlength="31">
         </div>
         <div class="form-group">
-          <label for="dTipo">Tipo de Dispositivo:</label>
-          <select name="dTipo" id="dTipo">
-            <option value="1">Liga/Desliga</option>
-            <option value="2">Pulso</option>
-            <option value="3">Temporizador</option>
-            <option value="4">Dimmer</option>
+          <label for="aModo">Modo de Alarme:</label>
+          <select name="aModo" id="aModo">
+            <option value="0">Sem alarme</option>
+            <option value="1">Acima de</option>
+            <option value="2">Abaixo de</option>
           </select>
         </div>
-        <div class="form-group">
-          <label for="dBtn">Tipo de Botão</label>
-          <select id="dBtn">
-              <option value="0">Interruptor (Retentivo)</option>
-              <option value="1">Pulsador (Momentâneo)</option>
-              <option value="2">Sem Botão Externo</option>
-          </select>
-      </div>
-        <div class="form-group" id="divTempo" style="display: none;">
-          <label for="dTempo">Tempo (segundos):</label>
-          <input type="number" name="dTempo" id="dTempo" min="1" max="900">
+        <div class="form-group" id="divAlarmTemp" style="display: none;">
+          <label for="aTemp">Temperatura Alarme (°C):</label>
+          <input type="number" name="aTemp" id="aTemp" min="-40" max="125">
         </div>
         <div class="form-group">
           <label class="custom-checkbox">
@@ -261,6 +273,7 @@
           const divMensagem = document.getElementById("divMensagem");
           const divAtualizar = document.getElementById("divAtualizar");
           const divProgress = document.getElementById("divProgress");
+
           ws.onopen = function() {
               ws.send("HOST:" + window.location.hostname);
               timeoutId = setTimeout(() => {
@@ -268,6 +281,7 @@
                   document.getElementById("iconeAguardeStart").style.display = "none";
               }, 10000);
           };
+
           ws.onclose = function() {
               console.warn("Conexão WebSocket encerrada.");
               const btn = document.getElementById('btnSalvarDev');
@@ -287,6 +301,7 @@
                   showScreen(divStart);
               }
           };
+
           ws.onmessage = function(event) {
               const msg = event.data;
               try {
@@ -300,6 +315,20 @@
                       deviceInfo = JSON.parse(msg.substring(5));
                       preencherFormularios();
                       rotearTelasIniciais(); 
+                      return;
+                  }
+                  if (msg.startsWith("TELEMETRY:")) {
+                      const tel = JSON.parse(msg.substring(10));
+                      document.getElementById('valTemp').innerText = tel.temp + " °C";
+                      document.getElementById('valHum').innerText = tel.hum + " %";
+                      const dot = document.getElementById('valAlarm');
+                      if (tel.alarm == 1) {
+                          dot.classList.add('active');
+                          dot.title = "Ativo";
+                      } else {
+                          dot.classList.remove('active');
+                          dot.title = "Inativo";
+                      }
                       return;
                   }
                   if (msg.startsWith("LIST:")) {
@@ -379,11 +408,13 @@
                   console.error("Erro WS:", e);
               }
           };
+
           function showScreen(screenDiv) {
               [divStart, divLogin, divWifi, divDev, divMensagem, divAtualizar, divProgress].forEach(div => {
                   div.style.display = (div === screenDiv) ? 'flex' : 'none';
               });
           }
+
           function rotearTelasIniciais() {
               if (currentContext === "STA") {
                   showScreen(divLogin);
@@ -398,6 +429,7 @@
                   showScreen(divWifi);
               }
           }
+
           function mostrarAnimacaoBusca() {
               const container = document.getElementById('containerWifiSelect');
               container.innerHTML = `
@@ -407,6 +439,7 @@
                   </div>
               `;
           }
+
           function processarListaWifi(redesString) {
               const container = document.getElementById('containerWifiSelect');
               container.innerHTML = `
@@ -439,36 +472,42 @@
                   }
               }
           }
+
           function preencherFormularios() {
               if (!deviceInfo) return;
               const labelLogin = document.getElementById('labelLogin');
-              if (deviceInfo.useUserToken == 1) {labelLogin.innerText = "Senha Exclusiva:";}
-              else {labelLogin.innerText = "Senha do Wi-Fi:";}
+              if (deviceInfo.useUserToken == 1) { labelLogin.innerText = "Senha Exclusiva:"; }
+              else { labelLogin.innerText = "Senha do Wi-Fi:"; }
+
               document.getElementById('dNome').value = deviceInfo.dNome;
-              document.getElementById('dTipo').value = deviceInfo.dTipo;
-              document.getElementById('dBtn').value = deviceInfo.dBtn || "0";
-              document.getElementById('dTempo').value = deviceInfo.dTempo;
+              document.getElementById('aModo').value = deviceInfo.aModo || "0";
+              document.getElementById('aTemp').value = deviceInfo.aTemp;
               document.getElementById('inpPassTk').value = deviceInfo.passToken;
               document.getElementById('inpPassTkConfirm').value = deviceInfo.passToken;
               document.getElementById('authCustom').checked = (deviceInfo.useUserToken == 1);
+
               atualizarVisibilidadeCampos();
               verificarAlteracoes(); 
           }
+
           function atualizarVisibilidadeCampos() {
-              const tipoDev = document.getElementById('dTipo').value;
-              document.getElementById('divTempo').style.display = (tipoDev === '3') ? 'flex' : 'none';
+              const modoAlarme = document.getElementById('aModo').value;
+              document.getElementById('divAlarmTemp').style.display = (modoAlarme === '1' || modoAlarme === '2') ? 'flex' : 'none';
+
               const useSenhaCustom = document.getElementById('authCustom').checked;
               const displayVal = useSenhaCustom ? 'flex' : 'none';
               document.getElementById('boxCredenciais1').style.display = displayVal;
               document.getElementById('boxCredenciais2').style.display = displayVal;
           }
+
           function atualizarDeviceState() {
               deviceInfo.dNome = document.getElementById('dNome').value;
-              deviceInfo.dTipo = document.getElementById('dTipo').value;
-              deviceInfo.dTempo = document.getElementById('dTempo').value;
+              deviceInfo.aModo = document.getElementById('aModo').value;
+              deviceInfo.aTemp = document.getElementById('aTemp').value;
               deviceInfo.useUserToken = document.getElementById('authCustom').checked ? 1 : 0;
               deviceInfo.passToken = document.getElementById('inpPassTk').value;
           }
+
           document.getElementById('imgLogin').onclick = function() {
               senhaLoginVisivel = !senhaLoginVisivel;
               document.getElementById('inpLogin').type = senhaLoginVisivel ? "text" : "password";
@@ -489,6 +528,7 @@
               document.getElementById('inpPassTkConfirm').type = senhaTokenConfVisivel ? "text" : "password";
               this.innerHTML = senhaTokenConfVisivel ? icons["eye"] : icons["eye_off"];
           };
+
           document.getElementById('btnEntrar').onclick = function() {
               const pass = document.getElementById('inpLogin').value;
               const expectedPass = (deviceInfo.useUserToken == 1) ? deviceInfo.passToken : deviceInfo.pass;
@@ -498,6 +538,7 @@
                   alert("Senha incorreta!");
               }
           };
+
           document.getElementById('btnConectarWifi').onclick = function() {
               const ssid = document.getElementById('nomewifi').value;
               const pass = document.getElementById('inpSenha').value;
@@ -508,6 +549,7 @@
               this.disabled = true;
               this.innerHTML = "Testando conexão...";
           };
+
           document.getElementById('btnAlterarWifi').onclick = function() {
               mostrarAnimacaoBusca();
               ws.send(`SCAN_WIFI`);
@@ -516,35 +558,40 @@
               if (typeof icons !== 'undefined') document.getElementById("iconWifi").innerHTML = icons["wifi"] || "";
               showScreen(divWifi);
           };
+
           document.getElementById('btnCancelarWifi').onclick = function() {
               showScreen(divDev);
           };
+
           document.getElementById('btnSairDev').onclick = function() {
               showScreen(divLogin); document.getElementById('inpLogin').value = "";
           };
-          const camposVigia = ['dNome', 'dTipo', 'dBtn', 'dTempo', 'inpPassTk', 'inpPassTkConfirm'];
-          camposVigia.forEach(id => {document.getElementById(id).addEventListener('input', verificarAlteracoes);});
-          document.getElementById('dTipo').addEventListener('change', () => {
+
+          const camposVigia = ['dNome', 'aModo', 'aTemp', 'inpPassTk', 'inpPassTkConfirm'];
+          camposVigia.forEach(id => { document.getElementById(id).addEventListener('input', verificarAlteracoes); });
+
+          document.getElementById('aModo').addEventListener('change', () => {
               atualizarVisibilidadeCampos(); verificarAlteracoes();
           });
-          document.getElementById('dBtn').addEventListener('change', () => {
-              verificarAlteracoes();
-          });
+
           document.getElementById('authCustom').addEventListener('change', () => {
               atualizarVisibilidadeCampos(); verificarAlteracoes();
           });
+
           function verificarAlteracoes() {
               if (!deviceInfo) return;
               let houveMudanca = false;
               if (houveMudancaWifi) houveMudanca = true;
               if (document.getElementById('dNome').value !== deviceInfo.dNome) houveMudanca = true;
-              if (document.getElementById('dTipo').value != deviceInfo.dTipo) houveMudanca = true;
-              if (document.getElementById('dTempo').value != deviceInfo.dTempo) houveMudanca = true;
-              if (document.getElementById('dBtn').value != deviceInfo.dBtn) houveMudanca = true;
+              if (document.getElementById('aModo').value != deviceInfo.aModo) houveMudanca = true;
+              if (document.getElementById('aTemp').value != deviceInfo.aTemp) houveMudanca = true;
+
               const isCustom = document.getElementById('authCustom').checked ? 1 : 0;
               if (isCustom != deviceInfo.useUserToken) houveMudanca = true;
+
               const pass1 = document.getElementById('inpPassTk').value;
               if (pass1 !== deviceInfo.passToken) houveMudanca = true;
+
               const btn = document.getElementById('btnSalvarDev');
               let valido = true;
               if (houveMudanca) {
@@ -565,6 +612,7 @@
                   btn.className = "btn-custom-disabled";
               }
           }
+
           document.getElementById('btnSalvarDev').onclick = function() {
               const pass1 = document.getElementById('inpPassTk').value;
               const pass2 = document.getElementById('inpPassTkConfirm').value;
@@ -580,10 +628,10 @@
                   }
               }
               const nome = document.getElementById('dNome').value;
-              const tipo = document.getElementById('dTipo').value;
-              const tempo = document.getElementById('dTempo').value;
-              const btnTipo = document.getElementById('dBtn').value;
-              ws.send(`SET_DEV|${nome}|${tipo}|${btnTipo}|${tempo}|${useToken}|${pass1}`);
+              const modo = document.getElementById('aModo').value;
+              const tempAlarme = document.getElementById('aTemp').value || "0";
+
+              ws.send(`SET_DEV|${nome}|${modo}|${tempAlarme}|${useToken}|${pass1}`);
               this.disabled = true;
               this.innerHTML = "Salvando...";
               setTimeout(() => {
@@ -597,17 +645,21 @@
                   }
               }, 60000);
           };
+
           document.getElementById('btnAtualizar').onclick = function() {
               ws.send("FRM");
               document.getElementById("divPainel").innerHTML = "Buscando firmwares no servidor...";
               showScreen(divAtualizar);
           };
+
           document.getElementById('btnCancelar').onclick = function() {
-              showScreen(divDev); // Retorna para as configurações
+              showScreen(divDev);
           };
+
           document.getElementById('btnSair').onclick = function() {
               window.location.reload();
           };
+
           document.getElementById('btnFabrica').onclick = function() {
               if (confirm("ATENÇÃO: Deseja realmente restaurar o dispositivo para as configurações de fábrica?")) {
                   ws.send("RST");
@@ -616,6 +668,7 @@
                   showScreen(divStart); 
               }
           };
+
           document.addEventListener('click', function(e) {
               let a = e.target.closest && e.target.closest('.ota-link');
               if (!a) return;
