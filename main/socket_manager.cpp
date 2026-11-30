@@ -1,6 +1,7 @@
 #include "socket_manager.hpp"
 
 static const char* TAG = "SocketManager";
+
 namespace SocketManager {
     struct SocketCmd {
         EventId id;
@@ -10,6 +11,7 @@ namespace SocketManager {
             payload[0] = '\0';
         }
     };
+
     static QueueHandle_t socket_queue = nullptr;
     static httpd_handle_t ws_server = nullptr;
     static bool ws_registered = false;
@@ -20,6 +22,7 @@ namespace SocketManager {
     static bool pending_keep_ack = false;
     static std::mutex client_mutex;
     static bool pending_commit_reboot = false;
+
     esp_err_t sendToClient(int fd, const char* message) {
         if (!ws_server || !message || fd == -1) return ESP_ERR_INVALID_ARG;
         httpd_ws_frame_t ws_pkt;
@@ -29,12 +32,25 @@ namespace SocketManager {
         ws_pkt.len = strlen(message);
         return httpd_ws_send_frame_async(ws_server, fd, &ws_pkt);
     }
+
+    static void sendTelemetryLocked(int fd) {
+        if (fd < 0) return;
+        char payload[96];
+        snprintf(payload, sizeof(payload),
+                 "TELEMETRY:{\"temp\":%d,\"hum\":%d,\"alarm\":%u}",
+                 StorageManager::state.temperature,
+                 StorageManager::state.humidity,
+                 StorageManager::state.alarm_state);
+        sendToClient(fd, payload);
+    }
+
     void broadcastToAllClients(const char* message) {
         std::lock_guard<std::mutex> lk(client_mutex);
         if (active_fd != -1) {
             sendToClient(active_fd, message);
         }
     }
+
     static void closeActiveClient() {
         std::lock_guard<std::mutex> lk(client_mutex);
         if (active_fd != -1 && ws_server != nullptr) {
@@ -44,6 +60,7 @@ namespace SocketManager {
         }
         pending_keep_ack = false;
     }
+
     static void setActiveClient(int fd) {
         std::lock_guard<std::mutex> lk(client_mutex);
         if (active_fd != -1 && active_fd != fd && ws_server != nullptr) {
@@ -53,6 +70,7 @@ namespace SocketManager {
         active_fd = fd;
         pending_keep_ack = false;
     }
+
     static void keep_timer_cb(void* arg) {
         std::lock_guard<std::mutex> lk(client_mutex);
         if (active_fd == -1) {
@@ -82,6 +100,7 @@ namespace SocketManager {
             if (pending_commit_reboot) EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVSAVED, nullptr, 0, portMAX_DELAY);
         }
     }
+
     static std::string getSocketContext(int fd) {
         struct sockaddr_storage addr;
         socklen_t addr_len = sizeof(addr);
@@ -104,6 +123,7 @@ namespace SocketManager {
         }
         return "STA";
     }
+
     static void parse_ws_message(int fd, char* msg) {
         std::string message(msg);
         if (message == "ALIVE") {
@@ -114,13 +134,13 @@ namespace SocketManager {
             std::string context = getSocketContext(fd);
             ESP_LOGI(TAG, "[fd:%d] Resposta enviada ao cliente: '%s'", fd, context.c_str());
             sendToClient(fd, context.c_str());
+
             char info_buf[512];
             snprintf(info_buf, sizeof(info_buf), 
-                "INFO:{\"dNome\":\"%s\",\"dTipo\":\"%d\",\"dBtn\":\"%d\",\"dTempo\":\"%lu\",\"passToken\":\"%s\",\"pass\":\"%s\",\"ssid\":\"%s\",\"useUserToken\":\"%d\"}",
+                "INFO:{\"dNome\":\"%s\",\"aModo\":\"%u\",\"aTemp\":\"%d\",\"passToken\":\"%s\",\"pass\":\"%s\",\"ssid\":\"%s\",\"useUserToken\":\"%d\"}",
                 StorageManager::config.device_name,
-                static_cast<int>(StorageManager::config.dev_type),
-                static_cast<int>(StorageManager::config.btn_type),
-                StorageManager::config.timer_time_sec,
+                static_cast<uint8_t>(StorageManager::config.alarm_mode),
+                StorageManager::config.alarm_temp,
                 StorageManager::config.internal_pass,
                 StorageManager::config.wifi_pass,
                 StorageManager::config.wifi_ssid,
@@ -128,6 +148,8 @@ namespace SocketManager {
             );
             ESP_LOGI(TAG, "[fd:%d] Enviando pacote INFO automático", fd);
             sendToClient(fd, info_buf);
+            sendTelemetryLocked(fd);
+
             if (context == "AP:NC") {
                 ESP_LOGI(TAG, "Contexto %s. Solicitando varredura via SOCKET domain.", context.c_str());
                 EventBus::post(EventDomain::SOCKET, EventId::SOC_TRYSCAN, nullptr, 0, portMAX_DELAY);
@@ -151,12 +173,27 @@ namespace SocketManager {
             DispConfig req = StorageManager::config;
             char* token = strtok(msg + 8, "|");
 
-            if (token) strncpy(req.device_name, token, sizeof(req.device_name) - 1);
-            if ((token = strtok(nullptr, "|"))) req.dev_type = static_cast<DeviceType>(atoi(token));
-            if ((token = strtok(nullptr, "|"))) req.btn_type = static_cast<ButtonType>(atoi(token));
-            if ((token = strtok(nullptr, "|"))) req.timer_time_sec = static_cast<uint32_t>(atoi(token));
-            if ((token = strtok(nullptr, "|"))) req.use_internal_pass = (atoi(token) != 0);
-            if ((token = strtok(nullptr, "|"))) strncpy(req.internal_pass, token, sizeof(req.internal_pass) - 1);
+            // Formato esperado do index.html: SET_DEV|nome|aModo|aTemp|useToken|pass1
+            if (token) {
+                strncpy(req.device_name, token, sizeof(req.device_name) - 1);
+                req.device_name[sizeof(req.device_name) - 1] = '\0';
+            }
+            if ((token = strtok(nullptr, "|"))) {
+                int mode_val = atoi(token);
+                if (mode_val >= 0 && mode_val <= 2) {
+                    req.alarm_mode = static_cast<AlarmMode>(mode_val);
+                }
+            }
+            if ((token = strtok(nullptr, "|"))) {
+                req.alarm_temp = static_cast<int8_t>(atoi(token));
+            }
+            if ((token = strtok(nullptr, "|"))) {
+                req.use_internal_pass = (atoi(token) != 0);
+            }
+            if ((token = strtok(nullptr, "|"))) {
+                strncpy(req.internal_pass, token, sizeof(req.internal_pass) - 1);
+                req.internal_pass[sizeof(req.internal_pass) - 1] = '\0';
+            }
 
             ESP_LOGI(TAG, "Recebido SET_DEV no WS. Solicitando gravação ao StorageManager via SOCKET.");
             EventBus::post(EventDomain::SOCKET, EventId::SOC_DEVNEEDCHANGE, &req, sizeof(DispConfig), portMAX_DELAY);
@@ -175,6 +212,7 @@ namespace SocketManager {
             OtaManager::factoryAsync(fd);
         }
     }
+
     static esp_err_t ws_handler(httpd_req_t *req) {
         int fd = httpd_req_to_sockfd(req);
         setActiveClient(fd);
@@ -203,6 +241,7 @@ namespace SocketManager {
         free(buf);
         return ret;
     }
+
     static void socket_task(void* arg) {
         SocketCmd cmd;
         while (true) {
@@ -268,6 +307,7 @@ namespace SocketManager {
             }
         }
     }
+
     static void socket_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
         SocketCmd cmd;
         cmd.id = static_cast<EventId>(id);
@@ -275,9 +315,19 @@ namespace SocketManager {
             httpd_handle_t* server_ptr = static_cast<httpd_handle_t*>(event_data);
             ws_server = *server_ptr;
         }
-
         xQueueSend(socket_queue, &cmd, portMAX_DELAY);
     }
+
+    static void onDeviceEvent(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
+        EventId evt = static_cast<EventId>(id);
+        if (evt == EventId::DEV_TEMPCHANGE ||
+            evt == EventId::DEV_HUMCHANGE  ||
+            evt == EventId::DEV_ALARMCHANGE) {
+            std::lock_guard<std::mutex> lk(client_mutex);
+            sendTelemetryLocked(active_fd);
+        }
+    }
+
     esp_err_t stop() {
         if (keep_timer) {
             esp_timer_stop(keep_timer);
@@ -289,6 +339,7 @@ namespace SocketManager {
         ws_server = nullptr;
         return ESP_OK;
     }
+
     esp_err_t init() {
         ESP_LOGI(TAG, "Inicializando SocketManager...");
         socket_queue = xQueueCreate(8, sizeof(SocketCmd));
@@ -296,6 +347,7 @@ namespace SocketManager {
         EventBus::regHandler(EventDomain::WEB, socket_event_handler, nullptr);
         EventBus::regHandler(EventDomain::STORAGE, socket_event_handler, nullptr);
         EventBus::regHandler(EventDomain::NETWORK, socket_event_handler, nullptr);
+        EventBus::regHandler(EventDomain::DEVICE, onDeviceEvent, nullptr);
         EventBus::post(EventDomain::READY, EventId::SOC_READY, nullptr, 0, portMAX_DELAY);
         return ESP_OK;
     }

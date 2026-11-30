@@ -1,15 +1,19 @@
 #include "ota_manager.hpp"
 
 static const char* TAG = "OtaManager";
+
 namespace OtaManager {
     #define OTA_CHUNK_SIZE 4096 
     #define OTA_TIMEOUT_MS 90000
     #define OTA_BUFFER_SIZE 4096
+
     std::string frmVersion = "sendFrmAtual(Versão Atual do Firmware: v0_0_000)";
+
     struct OtaTaskParams {
         std::string filename;
         int client_fd;
     };
+
     static std::vector<std::string> fetchFirmwareList() {
         std::vector<std::string> firmware_list;
         char* response_buffer = (char*)malloc(OTA_BUFFER_SIZE);
@@ -18,7 +22,7 @@ namespace OtaManager {
             return firmware_list;
         }
         esp_http_client_config_t config = {};
-        config.url = "https://ia.srv.br/firmware/dof/version.vrs";
+        config.url = "https://ia.srv.br/firmware/tmp/version.vrs";
         config.timeout_ms = 10000;
         config.buffer_size = 1024;
         config.crt_bundle_attach = esp_crt_bundle_attach;
@@ -30,7 +34,7 @@ namespace OtaManager {
             return firmware_list;
         }
         esp_err_t ret = esp_http_client_open(client, 0);
-        if(ret != ESP_OK) {
+        if (ret != ESP_OK) {
             ESP_LOGE(TAG, "FList: falhou - %s", esp_err_to_name(ret));
             esp_http_client_cleanup(client);
             free(response_buffer);
@@ -42,12 +46,12 @@ namespace OtaManager {
         }
         int total_read = 0;
         int bytes_read = 0;
-        while((bytes_read = esp_http_client_read(client, response_buffer + total_read, OTA_BUFFER_SIZE - total_read - 1)) > 0) {
+        while ((bytes_read = esp_http_client_read(client, response_buffer + total_read, OTA_BUFFER_SIZE - total_read - 1)) > 0) {
             total_read += bytes_read;
         }
         esp_http_client_close(client);
         esp_http_client_cleanup(client);
-        if(total_read <= 0) {
+        if (total_read <= 0) {
             ESP_LOGE(TAG, "FList: nenhum dado recebido");
             free(response_buffer);
             return firmware_list;
@@ -81,6 +85,7 @@ namespace OtaManager {
         free(response_buffer);
         return firmware_list;
     }
+
     static void ota_list_task(void* pvParameters) {
         int fd = (int)(intptr_t)pvParameters;
         ESP_LOGI(TAG, "handleFrmCommand (Async): iniciado para fd=%d", fd);
@@ -104,18 +109,22 @@ namespace OtaManager {
         SocketManager::sendToClient(fd, response.c_str());
         vTaskDelete(nullptr);
     }
+
     void listFirmwareAsync(int client_fd) {
         xTaskCreate(ota_list_task, "ota_list", 4096, (void*)(intptr_t)client_fd, 5, nullptr);
     }
+
     static int calculateProgress(int bytes_downloaded, int total_bytes) {
         if (total_bytes <= 0) return 0;
         return (bytes_downloaded * 100) / total_bytes;
     }
+
     static void sendProgress(int client_fd, int percentage) {
         char buffer[32];
         snprintf(buffer, sizeof(buffer), "progress%d", percentage);
         SocketManager::sendToClient(client_fd, buffer);
     }
+
     static int getFileSize(const std::string& url) {
         esp_http_client_config_t config = {};
         config.url = url.c_str();
@@ -135,6 +144,7 @@ namespace OtaManager {
         esp_http_client_cleanup(client);
         return content_length;
     }
+
     static bool performOtaDownload(const std::string& url, int client_fd) {
         ESP_LOGI(TAG, "performOtaDownload: iniciado para %s", url.c_str());
         int total_size = getFileSize(url);
@@ -146,8 +156,8 @@ namespace OtaManager {
         config.url = url.c_str();
         config.timeout_ms = OTA_TIMEOUT_MS;
         config.buffer_size = 2048; 
-        config.crt_bundle_attach = esp_crt_bundle_attach; // Essencial para HTTPS
-        config.transport_type = HTTP_TRANSPORT_OVER_SSL;  // Força SSL
+        config.crt_bundle_attach = esp_crt_bundle_attach;
+        config.transport_type = HTTP_TRANSPORT_OVER_SSL;
         esp_http_client_handle_t client = esp_http_client_init(&config);
         if (!client) return false;
         esp_err_t ret = esp_http_client_open(client, 0);
@@ -218,11 +228,12 @@ namespace OtaManager {
         esp_http_client_cleanup(client);
         return (ret == ESP_OK);
     }
+
     static void ota_download_task(void* pvParameters) {
         OtaTaskParams* params = static_cast<OtaTaskParams*>(pvParameters);
         ESP_LOGI(TAG, "downloadFirmware: iniciado para %s", params->filename.c_str());
         SocketManager::sendToClient(params->client_fd, "msgFirmwareIniciando atualização de firmware!");
-        std::string url = "https://ia.srv.br/firmware/dof/" + params->filename;
+        std::string url = "https://ia.srv.br/firmware/tmp/" + params->filename;
         if (!performOtaDownload(url, params->client_fd)) {
             SocketManager::sendToClient(params->client_fd, "msgFirmwareErro na instalação!");
         } else {
@@ -233,10 +244,12 @@ namespace OtaManager {
         delete params;
         vTaskDelete(nullptr);
     }
+
     void downloadFirmwareAsync(const std::string& filename, int client_fd) {
         OtaTaskParams* params = new OtaTaskParams{filename, client_fd};
         xTaskCreate(ota_download_task, "ota_download", 8192, params, 5, nullptr);
     }
+
     static void ota_factory_task(void* pvParameters) {
         ESP_LOGI(TAG, "Resetando para factory...");
         const esp_partition_t *factory = esp_partition_find_first(ESP_PARTITION_TYPE_APP, ESP_PARTITION_SUBTYPE_APP_FACTORY, NULL);
@@ -246,7 +259,7 @@ namespace OtaManager {
             return;
         }
         esp_err_t err = esp_ota_set_boot_partition(factory);
-        if(err == ESP_OK) {
+        if (err == ESP_OK) {
             ESP_LOGI(TAG, "factory redirecionado");
         } else {
             ESP_LOGW(TAG, "factory não redirecionado");
@@ -255,9 +268,11 @@ namespace OtaManager {
         EventBus::post(EventDomain::OTA, EventId::OTA_FACTORYRESET, nullptr, 0, portMAX_DELAY);
         vTaskDelete(nullptr);
     }
-    void factoryAsync(int client_fd){
+
+    void factoryAsync(int client_fd) {
         xTaskCreate(ota_factory_task, "ota_factory", 4096, (void*)(intptr_t)client_fd, 5, nullptr);
     }
+
     void print_running_partition() {
         const esp_partition_t *running = esp_ota_get_running_partition();
         if (running) {
@@ -268,13 +283,15 @@ namespace OtaManager {
             ESP_LOGE(TAG, "Falha ao obter partição ativa");
         }
     }
+
     static void ota_event_handler(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
         EventId event_id = static_cast<EventId>(id);
         if (event_id == EventId::SYS_READYALL) {
             print_running_partition();
         }
     }
-    esp_err_t init(){
+
+    esp_err_t init() {
         EventBus::regHandler(EventDomain::READY, ota_event_handler, nullptr);
         EventBus::post(EventDomain::READY, EventId::OTA_READY, nullptr, 0, portMAX_DELAY);
         return ESP_OK;
