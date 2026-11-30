@@ -26,13 +26,11 @@ struct DispConfig {
     AlarmMode alarm_mode     = AlarmMode::NO_ALARM;
     int8_t alarm_temp        = 30;
 };
-
 struct DispState {
     int8_t temperature   = 0;
     int8_t humidity      = 0;
     uint8_t alarm_state  = 0;
 };
-
 namespace StorageManager {
     extern DispConfig config;
     extern DispState state;

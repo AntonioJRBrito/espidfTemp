@@ -12,22 +12,22 @@ namespace HueManager {
         "NOTIFY * HTTP/1.1\r\n"
         "HOST: 239.255.255.250:1900\r\n"
         "CACHE-CONTROL: max-age=1800\r\n"
-        "LOCATION: http://%s:80/description.xml\r\n"        // IP
+        "LOCATION: http://%s:80/description.xml\r\n"
         "NT: upnp:rootdevice\r\n"
         "NTS: ssdp:alive\r\n"
         "SERVER: Linux/3.14 UPnP/1.0 IpBridge/1.24\r\n"
-        "USN:%s::upnp:rootdevice\r\n"                       // ID
+        "USN:%s::upnp:rootdevice\r\n"
         "MAN: TRUEIADSP\r\n"
         "\r\n";
     static const char* SSDP_MSEARCH_TEMPLATE = 
         "HTTP/1.1 200 OK\r\n"
         "EXT:\r\n"
         "CACHE-CONTROL: max-age=100\r\n"
-        "LOCATION: http://%s:80/description.xml\r\n"                    // IP
+        "LOCATION: http://%s:80/description.xml\r\n"
         "SERVER: FreeRTOS/6.0.5, UPnP/1.0, IpBridge/1.17.0\r\n"
-        "hue-bridgeid: %s\r\n"                                          // ID
+        "hue-bridgeid: %s\r\n"
         "ST: urn:schemas-upnp-org:device:basic:1\r\n"
-        "USN: uuid:2f402f80-da50-11e1-9b23-%s::upnp:rootdevice\r\n"     // ID
+        "USN: uuid:2f402f80-da50-11e1-9b23-%s::upnp:rootdevice\r\n"
         "\r\n";
     static void ssdp_announce_task(void* pvParameters) {
         announcer_running = true;

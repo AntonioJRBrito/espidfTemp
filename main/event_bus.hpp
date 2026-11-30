@@ -7,7 +7,6 @@
 #include "unordered_map"
 
 enum class EventDomain : uint8_t {NETWORK,READY,DEVICE,SOCKET,WEB,HUE,MQTT,OTA,STORAGE};
-
 enum class EventId : int32_t {
     NONE=0,SYS_READYALL,
     NET_READY,NET_IFOK,NET_SSIDNEEDCHANGE,NET_CONNECTFAIL,NET_SCANCOMPLETE,NET_STAGOTIP,NET_STADISCONNECTED,
@@ -19,15 +18,12 @@ enum class EventId : int32_t {
     STO_READY,STO_WIFISAVED,STO_DEVSAVED,STO_RESETCOMPLETE,STO_COMPLETE,
     OTA_READY,OTA_FACTORYRESET
 };
-
 struct EventPayload {void* data; size_t size;};
-
 struct SensorTelemetry {
     int8_t temperature;
     int8_t humidity;
-    uint8_t alarm; // 0 ou 1 (SNA)
+    uint8_t alarm;
 };
-
 namespace EventBus {
     esp_err_t init();
     esp_err_t post(EventDomain domain, EventId id, void* data = nullptr, size_t size = 0, TickType_t timeout = 0);

@@ -16,11 +16,9 @@ namespace DeviceManager {
     constexpr gpio_num_t I2C_SCL_GPIO   = GPIO_NUM_3;
     constexpr gpio_num_t LED_RED_GPIO   = GPIO_NUM_18;
     constexpr gpio_num_t LED_GREEN_GPIO = GPIO_NUM_19;
-
     constexpr i2c_port_num_t I2C_PORT = I2C_NUM_0;
     constexpr uint8_t AHT10_I2C_ADDR  = 0x38;
     constexpr uint32_t I2C_FREQ_HZ    = 100000;
-
     esp_err_t init();
     void set_led(bool state);
     void force_read_and_publish();
