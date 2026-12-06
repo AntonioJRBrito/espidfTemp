@@ -79,7 +79,7 @@ namespace MqttManager {
         }
         if (payload_str == "INF") {
             char msg[128];
-            snprintf(msg, sizeof(msg), "SEN:%u:%.32s:%d:%u:°C|%%",
+            snprintf(msg, sizeof(msg), "SEN:%u:%.32s:%d:%u:%lu:°C|%%",
                 SENSOR_TYPE_TEMP_HUM,
                 StorageManager::config.device_name,
                 StorageManager::state.temperature,
