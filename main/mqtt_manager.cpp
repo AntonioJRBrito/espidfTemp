@@ -163,11 +163,9 @@ namespace MqttManager {
                 break;
             case EventId::DEV_HUMCHANGE:
                 if (is_connected) {
-                    int8_t hum = (event_data != nullptr) 
-                        ? reinterpret_cast<const SensorTelemetry*>(event_data)->humidity 
-                        : StorageManager::state.humidity;
+                    int32_t hum = (event_data != nullptr) ? reinterpret_cast<const SensorTelemetry*>(event_data)->humidity : StorageManager::state.humidity;
                     char msg[16];
-                    snprintf(msg, sizeof(msg), "SHM:%d", hum);
+                    snprintf(msg, sizeof(msg), "SHM:%ld", hum);
                     enqueue_publish(msg);
                 }
                 break;
