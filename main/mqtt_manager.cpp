@@ -4,7 +4,7 @@
 static const char* TAG = "MqttManager";
 namespace MqttManager {
     constexpr uint8_t SENSOR_TYPE_TEMP_HUM = 7;
-    constexpr uint32_t SENSOR_PROFILE = 76;
+    constexpr uint32_t SENSOR_PROFILE = 13;
     constexpr uint64_t READY_PUBLISH_DELAY_US = 8000 * 1000ULL;
     constexpr uint32_t PUBLISH_PACING_MS = 200; // Intervalo mínimo entre publicações MQTT
     struct MqttOutMsg {
