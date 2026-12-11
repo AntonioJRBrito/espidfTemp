@@ -36,6 +36,19 @@ extern const uint8_t logomarca_png_end[]             asm("_binary_logomarca_png_
 
 namespace WebManager {
     static httpd_handle_t server = nullptr;
+    // Nome validado (StorageManager::isValidDeviceName), mas escapado mesmo assim.
+    static std::string jsonEscaped(const char* value) {
+        std::string out;
+        for (const unsigned char* p = reinterpret_cast<const unsigned char*>(value ? value : ""); *p; ++p) {
+            if (*p == '"' || *p == '\\') { out.push_back('\\'); out.push_back(static_cast<char>(*p)); }
+            else if (*p >= 0x20) out.push_back(static_cast<char>(*p));
+        }
+        return out;
+    }
+    static const char* deviceNameOrDefault() {
+        const char* name = StorageManager::config.device_name;
+        return (strlen(name) > 0) ? name : "Sensor";
+    }
     static std::string uri_lights;
     static std::string uri_light_wildcard;
 
@@ -58,14 +71,25 @@ namespace WebManager {
         httpd_resp_set_type(req, file->content_type);
         httpd_resp_set_hdr(req, "Cache-Control", "no-store, no-cache, must-revalidate, max-age=0");
         if (file->is_gzipped) { httpd_resp_set_hdr(req, "Content-Encoding", "gzip"); }
+        // Arquivos estáticos: libera o socket logo, preservando vagas para o WebSocket.
+        httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send(req, reinterpret_cast<const char*>(file->start), file_size);
         return ESP_OK;
     }
 
     static esp_err_t redirect_to_root_handler(httpd_req_t* req) {
-        ESP_LOGI(TAG, "Redirecionando (%s) para a raiz (Captive Portal)", req->uri);
+        // Portal cativo só faz sentido para quem está no AP; pela LAN o endereço do AP não existe.
+        if (!NetManager::isApSocket(httpd_req_to_sockfd(req))) {
+            httpd_resp_send_err(req, HTTPD_404_NOT_FOUND, "Not found");
+            return ESP_OK;
+        }
+        char location[32];
+        char ap_ip[16];
+        NetManager::get_ap_ip(ap_ip, sizeof(ap_ip));
+        snprintf(location, sizeof(location), "http://%s/", ap_ip);
+        ESP_LOGD(TAG, "Redirecionando (%s) para a raiz (Captive Portal)", req->uri);
         httpd_resp_set_status(req, "302 Found");
-        httpd_resp_set_hdr(req, "Location", "http://192.168.4.1/");
+        httpd_resp_set_hdr(req, "Location", location);
         httpd_resp_set_hdr(req, "Connection", "close");
         httpd_resp_send(req, nullptr, 0);
         return ESP_OK;
@@ -113,14 +137,13 @@ namespace WebManager {
     }
 
     static esp_err_t list_lights_handler(httpd_req_t* req) {
-        const char* name = StorageManager::config.device_name;
         const char* mac = StorageManager::config.device_mac;
         char response[512];
         snprintf(response, sizeof(response), HUE_API_GET_LIGHTS_TEMPLATE,
-                 (strlen(name) > 0) ? name : "Sensor", mac);
+                 jsonEscaped(deviceNameOrDefault()).c_str(), mac);
         httpd_resp_set_type(req, "application/json");
         httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
-        ESP_LOGI(TAG, "Alexa: GET Lista de Dispositivos (%s)", req->uri);
+        ESP_LOGD(TAG, "Alexa: GET Lista de Dispositivos (%s)", req->uri);
         return ESP_OK;
     }
 
@@ -132,17 +155,16 @@ namespace WebManager {
         int device_id = atoi(uri.substr(last_slash + 1).c_str());
         if (device_id != 1) { httpd_resp_send_404(req); return ESP_OK; }
 
-        const char* name = StorageManager::config.device_name;
         const char* mac = StorageManager::config.device_mac;
         bool alarm_active = (StorageManager::state.alarm_state == 1);
 
         char response[512];
         snprintf(response, sizeof(response), HUE_API_GET_LIGHT_ID_TEMPLATE,
-                 (strlen(name) > 0) ? name : "Sensor", mac, alarm_active ? "true" : "false");
+                 jsonEscaped(deviceNameOrDefault()).c_str(), mac, alarm_active ? "true" : "false");
 
         httpd_resp_set_type(req, "application/json");
         httpd_resp_send(req, response, HTTPD_RESP_USE_STRLEN);
-        ESP_LOGI(TAG, "Alexa: Estado do alarme retornado (%s)", alarm_active ? "ON" : "OFF");
+        ESP_LOGD(TAG, "Alexa: Estado do alarme retornado (%s)", alarm_active ? "ON" : "OFF");
         return ESP_OK;
     }
 
@@ -165,7 +187,8 @@ namespace WebManager {
         httpd_config_t config = HTTPD_DEFAULT_CONFIG();
         config.server_port = 80;
         config.max_uri_handlers = 24;
-        config.max_open_sockets = 4;
+        // LWIP_MAX_SOCKETS=15: httpd usa 3 internos; DNS, SSDP(2), MQTT e OTA usam outros 5.
+        config.max_open_sockets = 7;
         config.lru_purge_enable = true;
         config.backlog_conn = 4;
         config.recv_wait_timeout = 5;

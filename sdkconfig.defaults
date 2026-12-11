@@ -1,0 +1,29 @@
+# Opções essenciais do DispTemp. O sdkconfig completo não é versionado;
+# um build limpo parte destes valores (idf.py set-target esp32c3 && idf.py build).
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# Servidor web com WebSocket
+CONFIG_HTTPD_WS_SUPPORT=y
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512
+CONFIG_LWIP_MAX_SOCKETS=15
+
+# OTA: firmware novo volta à versão anterior se não se confirmar (ver ota_manager.cpp).
+# Exige gravar o bootloader pela serial uma vez nas placas já montadas.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Certificados para o servidor de firmware (HTTPS)
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE_DEFAULT_FULL=y
+
+# Console na UART; USB-Serial-JTAG como secundário
+CONFIG_ESP_CONSOLE_UART_DEFAULT=y
+CONFIG_ESP_CONSOLE_SECONDARY_USB_SERIAL_JTAG=y
+
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
+
+# Otimização para tamanho: a partição de app tem 1,25 MB.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y

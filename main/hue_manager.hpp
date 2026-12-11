@@ -23,8 +23,6 @@ namespace HueManager
     constexpr uint16_t SSDP_PORT = 1900;
     constexpr const char* SSDP_ADDR = "239.255.255.250";
     void init();
-    void start_ssdp_announcer();
-    void stop_ssdp_announcer();
-    void start_ssdp_listener();
-    void stop_ssdp_listener();
+    void start_ssdp();
+    void stop_ssdp();
 }

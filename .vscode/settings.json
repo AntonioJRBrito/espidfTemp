@@ -14,19 +14,9 @@
   "clangd.arguments": [
     "--background-index",
     "--query-driver=**",
-    "--compile-commands-dir=e:\\ESPIDF\\DispOnOff\\build"
+    "--compile-commands-dir=e:\\ESPIDF\\DispTemp\\build"
   ],
   "idf.flashType": "UART",
-  "VsCodeTaskButtons.showCounter": true,
-  "VsCodeTaskButtons.tasks": [
-    {
-        "label": "$(zap) NVS",
-        "task": "Flash NVS Partition",
-        "tooltip": "Grava chaves na partição NVS",
-        "alignment": "left",
-        "color": "default"
-    }
-  ],
   "files.associations": {
     "*.embeddedhtml": "html",
     "array": "cpp",

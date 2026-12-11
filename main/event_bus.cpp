@@ -19,7 +19,7 @@ static  std::unordered_map<EventDomain, DomainInfo> domainMap;
 namespace EventBus{
     esp_err_t init() {
         ESP_ERROR_CHECK(esp_event_loop_create_default());
-        esp_event_loop_args_t args={.queue_size=8,.task_name="event_loop_priority",.task_priority=8,.task_stack_size=4096,.task_core_id=tskNO_AFFINITY};
+        esp_event_loop_args_t args={.queue_size=16,.task_name="event_loop_priority",.task_priority=8,.task_stack_size=4096,.task_core_id=tskNO_AFFINITY};
         esp_err_t ret = esp_event_loop_create(&args,&loopPriority);
         if (ret != ESP_OK) return ret;
         ESP_LOGI(TAG, "Loop priority criado");
@@ -47,7 +47,7 @@ namespace EventBus{
         return ESP_OK;
     }
     esp_err_t post(EventDomain domain, EventId id, void* data, size_t size, TickType_t timeout){
-        ESP_LOGI(TAG, "post domain=%d id=%d", (int)domain, (int)id);
+        ESP_LOGD(TAG, "post domain=%d id=%d", (int)domain, (int)id);
         auto &info = domainMap.at(domain);
         return esp_event_post_to(info.loop, info.base, static_cast<int32_t>(id), data, size, timeout);
     }

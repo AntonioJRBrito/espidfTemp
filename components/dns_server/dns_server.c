@@ -45,28 +45,36 @@ struct dns_server_handle {
     int num_of_entries;
     dns_entry_pair_t entry[];
 };
-static char *parse_dns_name(char *raw_name, char *parsed_name, size_t parsed_name_max_len)
+// Converte o nome em formato DNS (labels) para texto. Nunca lê além de 'end'.
+static char *parse_dns_name(char *raw_name, const char *end, char *parsed_name, size_t parsed_name_max_len)
 {
     char *label = raw_name;
-    char *name_itr = parsed_name;
-    int name_len = 0;
-    do {
-        int sub_name_len = *label;
-        name_len += (sub_name_len + 1);
-        if (name_len > parsed_name_max_len) {
+    size_t name_len = 0;
+    while (true) {
+        if (label >= end) {
             return NULL;
         }
-        memcpy(name_itr, label + 1, sub_name_len);
-        name_itr[sub_name_len] = '.';
-        name_itr += (sub_name_len + 1);
+        uint8_t sub_name_len = (uint8_t)*label;
+        if (sub_name_len == 0) {
+            break;
+        }
+        if ((sub_name_len & 0xC0) != 0 || label + 1 + sub_name_len > end) {
+            return NULL;  // Ponteiros de compressão não são esperados em perguntas.
+        }
+        if (name_len + sub_name_len + 1 > parsed_name_max_len) {
+            return NULL;
+        }
+        memcpy(parsed_name + name_len, label + 1, sub_name_len);
+        name_len += sub_name_len;
+        parsed_name[name_len++] = '.';
         label += sub_name_len + 1;
-    } while (*label != 0);
-    parsed_name[name_len - 1] = '\0';
+    }
+    parsed_name[name_len ? name_len - 1 : 0] = '\0';
     return label + 1;
 }
 static int parse_dns_request(char *req, size_t req_len, char *dns_reply, size_t dns_reply_max_len, dns_server_handle_t h)
 {
-    if (req_len > dns_reply_max_len) {
+    if (req_len < sizeof(dns_header_t) || req_len > dns_reply_max_len) {
         return -1;
     }
     memset(dns_reply, 0, dns_reply_max_len);
@@ -74,56 +82,64 @@ static int parse_dns_request(char *req, size_t req_len, char *dns_reply, size_t 
     dns_header_t *header = (dns_header_t *)dns_reply;
     ESP_LOGD(TAG, "DNS query with header id: 0x%X, flags: 0x%X, qd_count: %d",
              ntohs(header->id), ntohs(header->flags), ntohs(header->qd_count));
+    if ((header->flags & QR_FLAG) != 0) {return 0;}       // Já é uma resposta.
     if ((header->flags & OPCODE_MASK) != 0) {return 0;}
     header->flags |= QR_FLAG;
     uint16_t qd_count = ntohs(header->qd_count);
-    header->an_count = htons(qd_count);
-    int reply_len = qd_count * sizeof(dns_answer_t) + req_len;
-    if (reply_len > dns_reply_max_len) {
-        return -1;
-    }
+    const char *req_end = dns_reply + req_len;
     char *cur_ans_ptr = dns_reply + req_len;
     char *cur_qd_ptr = dns_reply + sizeof(dns_header_t);
+    uint16_t an_count = 0;
     char name[128];
     for (int qd_i = 0; qd_i < qd_count; qd_i++) {
-        char *name_end_ptr = parse_dns_name(cur_qd_ptr, name, sizeof(name));
-        if (name_end_ptr == NULL) {
-            ESP_LOGE(TAG, "Failed to parse DNS question: %s", cur_qd_ptr);
+        char *name_end_ptr = parse_dns_name(cur_qd_ptr, req_end, name, sizeof(name));
+        if (name_end_ptr == NULL || name_end_ptr + sizeof(dns_question_t) > req_end) {
+            ESP_LOGD(TAG, "Failed to parse DNS question");
             return -1;
         }
-        dns_question_t *question = (dns_question_t *)(name_end_ptr);
-        uint16_t qd_type = ntohs(question->type);
-        uint16_t qd_class = ntohs(question->class);
+        dns_question_t question;
+        memcpy(&question, name_end_ptr, sizeof(question));
+        uint16_t qd_type = ntohs(question.type);
+        uint16_t qd_class = ntohs(question.class);
         ESP_LOGD(TAG, "Received type: %d | Class: %d | Question for: %s", qd_type, qd_class, name);
         if (qd_type == QD_TYPE_A) {
             esp_ip4_addr_t ip = { .addr = IPADDR_ANY };
             for (int i = 0; i < h->num_of_entries; ++i) {
                 if (strcmp(h->entry[i].name, "*") == 0 || strcmp(h->entry[i].name, name) == 0) {
                     if (h->entry[i].if_key) {
-                        esp_netif_ip_info_t ip_info;
-                        esp_netif_get_ip_info(esp_netif_get_handle_from_ifkey(h->entry[i].if_key), &ip_info);
-                        ip.addr = ip_info.ip.addr;
+                        esp_netif_ip_info_t ip_info = {0};
+                        esp_netif_t *netif = esp_netif_get_handle_from_ifkey(h->entry[i].if_key);
+                        if (netif && esp_netif_get_ip_info(netif, &ip_info) == ESP_OK) {
+                            ip.addr = ip_info.ip.addr;
+                        }
                         break;
-                    } else if (h->entry->ip.addr != IPADDR_ANY) {
+                    } else if (h->entry[i].ip.addr != IPADDR_ANY) {
                         ip.addr = h->entry[i].ip.addr;
                         break;
                     }
                 }
             }
-            if (ip.addr == IPADDR_ANY) {
-                continue;
+            if (ip.addr != IPADDR_ANY) {
+                if (cur_ans_ptr + sizeof(dns_answer_t) > dns_reply + dns_reply_max_len) {
+                    return -1;
+                }
+                dns_answer_t answer = {
+                    .ptr_offset = htons(0xC000 | (cur_qd_ptr - dns_reply)),
+                    .type = htons(qd_type),
+                    .class = htons(qd_class),
+                    .ttl = htonl(ANS_TTL_SEC),
+                    .addr_len = htons(sizeof(ip.addr)),
+                    .ip_addr = ip.addr,
+                };
+                memcpy(cur_ans_ptr, &answer, sizeof(answer));
+                cur_ans_ptr += sizeof(answer);
+                an_count++;
             }
-            dns_answer_t *answer = (dns_answer_t *)cur_ans_ptr;
-            answer->ptr_offset = htons(0xC000 | (cur_qd_ptr - dns_reply));
-            answer->type = htons(qd_type);
-            answer->class = htons(qd_class);
-            answer->ttl = htonl(ANS_TTL_SEC);
-            ESP_LOGD(TAG, "Answer with PTR offset: 0x%" PRIX16 " and IP 0x%" PRIX32, ntohs(answer->ptr_offset), ip.addr);
-            answer->addr_len = htons(sizeof(ip.addr));
-            answer->ip_addr = ip.addr;
         }
+        cur_qd_ptr = name_end_ptr + sizeof(dns_question_t);
     }
-    return reply_len;
+    header->an_count = htons(an_count);
+    return cur_ans_ptr - dns_reply;
 }
 void dns_server_task(void *pvParameters)
 {
@@ -134,7 +150,15 @@ void dns_server_task(void *pvParameters)
     dns_server_handle_t handle = pvParameters;
     while (handle->started) {
         struct sockaddr_in dest_addr;
+        // Só atende na interface do primeiro item (o SoftAP): nunca responde na LAN da casa.
         dest_addr.sin_addr.s_addr = htonl(INADDR_ANY);
+        if (handle->num_of_entries > 0 && handle->entry[0].if_key) {
+            esp_netif_ip_info_t ip_info = {0};
+            esp_netif_t *netif = esp_netif_get_handle_from_ifkey(handle->entry[0].if_key);
+            if (netif && esp_netif_get_ip_info(netif, &ip_info) == ESP_OK && ip_info.ip.addr != 0) {
+                dest_addr.sin_addr.s_addr = ip_info.ip.addr;
+            }
+        }
         dest_addr.sin_family = AF_INET;
         dest_addr.sin_port = htons(DNS_PORT);
         addr_family = AF_INET;
@@ -145,20 +169,22 @@ void dns_server_task(void *pvParameters)
             ESP_LOGE(TAG, "Unable to create socket: errno %d", errno);
             break;
         }
-        ESP_LOGI(TAG, "Socket created");
+        ESP_LOGD(TAG, "Socket created");
         int err = bind(sock, (struct sockaddr *)&dest_addr, sizeof(dest_addr));
         if (err < 0) {
             ESP_LOGE(TAG, "Socket unable to bind: errno %d", errno);
+            close(sock);
+            vTaskDelay(pdMS_TO_TICKS(1000));
+            continue;
         }
         ESP_LOGI(TAG, "Socket bound, port %d", DNS_PORT);
         while (handle->started) {
-            ESP_LOGI(TAG, "Waiting for data");
+            ESP_LOGD(TAG, "Waiting for data");
             struct sockaddr_in6 source_addr; // Large enough for both IPv4 or IPv6
             socklen_t socklen = sizeof(source_addr);
             int len = recvfrom(sock, rx_buffer, sizeof(rx_buffer) - 1, 0, (struct sockaddr *)&source_addr, &socklen);
             if (len < 0) {
                 ESP_LOGE(TAG, "recvfrom failed: errno %d", errno);
-                close(sock);
                 break;
             }
             else {
@@ -170,9 +196,9 @@ void dns_server_task(void *pvParameters)
                 rx_buffer[len] = 0;
                 char reply[DNS_MAX_LEN];
                 int reply_len = parse_dns_request(rx_buffer, len, reply, DNS_MAX_LEN, handle);
-                ESP_LOGI(TAG, "Received %d bytes from %s | DNS reply with len: %d", len, addr_str, reply_len);
+                ESP_LOGD(TAG, "Received %d bytes from %s | DNS reply with len: %d", len, addr_str, reply_len);
                 if (reply_len <= 0) {
-                    ESP_LOGE(TAG, "Failed to prepare a DNS reply");
+                    ESP_LOGD(TAG, "Failed to prepare a DNS reply");
                 } else {
                     int err = sendto(sock, reply, reply_len, 0, (struct sockaddr *)&source_addr, sizeof(source_addr));
                     if (err < 0) {
@@ -184,7 +210,7 @@ void dns_server_task(void *pvParameters)
         }
 
         if (sock != -1) {
-            ESP_LOGE(TAG, "Shutting down socket");
+            ESP_LOGW(TAG, "Shutting down socket");
             shutdown(sock, 0);
             close(sock);
         }

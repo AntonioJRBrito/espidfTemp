@@ -20,4 +20,8 @@
 namespace NetManager {
     esp_err_t init();
     void get_scan_results(char* dest, size_t max_len);
+    // true se addr (ordem de rede) é o IP do próprio SoftAP: conexão chegou pelo AP.
+    bool isApLocalAddress(uint32_t addr);
+    bool isApSocket(int fd);
+    void get_ap_ip(char* dest, size_t max_len);
 }

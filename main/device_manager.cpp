@@ -7,56 +7,57 @@ namespace DeviceManager {
     static i2c_master_bus_handle_t i2c_bus_handle = nullptr;
     static i2c_master_dev_handle_t aht10_dev_handle = nullptr;
     static TaskHandle_t sensor_task_handle = nullptr;
-    static bool is_network_connected = false;
+    static std::atomic<bool> is_network_connected{false};
     static bool hardware_initialized = false;
-    static bool led_blink_state = false;
-    static bool force_sync_next = true;
+    static std::atomic<bool> led_phase{false};
+    static std::atomic<bool> force_sync_next{true};
     #define LED_ON_STATE  0
     #define LED_OFF_STATE 1
     static constexpr uint32_t SAMPLE_PERIOD_SEC = 10;
+    // Histerese do alarme em °C: evita liga/desliga a cada leitura perto do setpoint.
+    static constexpr int ALARM_HYSTERESIS = 1;
+    // Leituras seguidas com erro até declarar falha do sensor (3 x 10 s).
+    static constexpr int FAULT_THRESHOLD = 3;
+    static int consecutive_failures = 0;
+    static void write_leds(bool red, bool green) {
+        gpio_set_level(LED_RED_GPIO, red ? LED_ON_STATE : LED_OFF_STATE);
+        gpio_set_level(LED_GREEN_GPIO, green ? LED_ON_STATE : LED_OFF_STATE);
+    }
+    // Prioridade: falha do sensor (vermelho/verde alternados) > sem rede (pisca) > fixo.
     static void update_status_led() {
         if (!hardware_initialized) return;
-        bool should_be_on = is_network_connected ? true : led_blink_state;
         bool alarm_active = (StorageManager::state.alarm_state == 1);
-        if (!should_be_on) {
-            gpio_set_level(LED_RED_GPIO, LED_OFF_STATE);
-            gpio_set_level(LED_GREEN_GPIO, LED_OFF_STATE);
-        } else if (alarm_active) {
-            gpio_set_level(LED_RED_GPIO, LED_ON_STATE);
-            gpio_set_level(LED_GREEN_GPIO, LED_OFF_STATE);
+        if (StorageManager::state.sensor_fault) {
+            write_leds(led_phase, !led_phase);
+        } else if (!is_network_connected && !led_phase) {
+            write_leds(false, false);
         } else {
-            gpio_set_level(LED_RED_GPIO, LED_OFF_STATE);
-            gpio_set_level(LED_GREEN_GPIO, LED_ON_STATE);
+            write_leds(alarm_active, !alarm_active);
         }
     }
     static void led_blink_timer_cb(void* arg) {
-        if (!is_network_connected) {
-            led_blink_state = !led_blink_state;
-            update_status_led();
-        }
-    }
-    static void start_led_blinking() {
-        if (led_blink_timer != nullptr) {
-            esp_timer_stop(led_blink_timer);
-            esp_timer_start_periodic(led_blink_timer, 500 * 1000);
-        }
+        led_phase = !led_phase;
         update_status_led();
     }
-    static void stop_led_blinking() {
+    // O timer só roda quando há algo piscando (sem rede ou sensor em falha).
+    static void refresh_led_mode() {
+        bool blinking = StorageManager::state.sensor_fault || !is_network_connected;
         if (led_blink_timer != nullptr) {
-            esp_timer_stop(led_blink_timer);
+            if (blinking && !esp_timer_is_active(led_blink_timer)) {
+                esp_timer_start_periodic(led_blink_timer, 500 * 1000);
+            } else if (!blinking && esp_timer_is_active(led_blink_timer)) {
+                esp_timer_stop(led_blink_timer);
+            }
         }
+        if (!blinking) led_phase = true;
         update_status_led();
     }
     void set_led(bool state) {
         if (!hardware_initialized) return;
         if (!state) {
-            gpio_set_level(LED_RED_GPIO, LED_OFF_STATE);
-            gpio_set_level(LED_GREEN_GPIO, LED_OFF_STATE);
+            write_leds(false, false);
         } else {
-            bool alarm_active = (StorageManager::state.alarm_state == 1);
-            gpio_set_level(LED_RED_GPIO, alarm_active ? LED_ON_STATE : LED_OFF_STATE);
-            gpio_set_level(LED_GREEN_GPIO, alarm_active ? LED_OFF_STATE : LED_ON_STATE);
+            update_status_led();
         }
     }
     static void init_gpio() {
@@ -184,15 +185,35 @@ namespace DeviceManager {
         out_hum  = static_cast<int8_t>(std::lround(humidity));
         return true;
     }
-    static uint8_t evaluate_alarm(int8_t current_temp) {
+    static uint8_t evaluate_alarm(int8_t current_temp, uint8_t current_state) {
         AlarmMode mode = StorageManager::config.alarm_mode;
-        int8_t setpoint = StorageManager::config.alarm_temp;
+        int setpoint = StorageManager::config.alarm_temp;
+        int t = current_temp;
         if (mode == AlarmMode::ABOVE) {
-            return (current_temp > setpoint) ? 1 : 0;
-        } else if (mode == AlarmMode::BELOW) {
-            return (current_temp < setpoint) ? 1 : 0;
+            if (t > setpoint) return 1;
+            if (t <= setpoint - ALARM_HYSTERESIS) return 0;
+            return current_state;
+        }
+        if (mode == AlarmMode::BELOW) {
+            if (t < setpoint) return 1;
+            if (t >= setpoint + ALARM_HYSTERESIS) return 0;
+            return current_state;
         }
         return 0; // AlarmMode::NO_ALARM
+    }
+    static void set_sensor_fault(bool fault) {
+        if (StorageManager::state.sensor_fault == fault) return;
+        StorageManager::state.sensor_fault = fault;
+        if (fault) {
+            ESP_LOGE(TAG, "Sensor AHT sem resposta: sinalizando falha no LED.");
+        } else {
+            ESP_LOGI(TAG, "Sensor AHT voltou a responder.");
+        }
+        refresh_led_mode();
+        EventBus::post(EventDomain::DEVICE, EventId::DEV_FAULTCHANGE, nullptr, 0, pdMS_TO_TICKS(100));
+    }
+    static void register_read_failure() {
+        if (++consecutive_failures >= FAULT_THRESHOLD) set_sensor_fault(true);
     }
     static void perform_initial_reading() {
         int8_t temp = 0;
@@ -200,18 +221,27 @@ namespace DeviceManager {
         if (read_aht10(temp, hum)) {
             StorageManager::state.temperature = temp;
             StorageManager::state.humidity    = hum;
-            StorageManager::state.alarm_state = evaluate_alarm(temp);
+            StorageManager::state.alarm_state = evaluate_alarm(temp, 0);
             ESP_LOGI(TAG, "Leitura inicial AHT -> Temp: %d°C | Umid: %d%% | SNA: %u",
-                     temp, hum, StorageManager::state.alarm_state);
+                     temp, hum, StorageManager::state.alarm_state.load());
         } else {
+            register_read_failure();
             ESP_LOGW(TAG, "Falha na leitura inicial do AHT10; aguardando primeiro ciclo da task.");
         }
     }
     static bool process_sensor_cycle(bool force_all) {
         int8_t temp = 0;
         int8_t hum = 0;
-        if (!read_aht10(temp, hum)) {return false;}
-        uint8_t new_alarm = evaluate_alarm(temp);
+        if (!read_aht10(temp, hum)) {
+            register_read_failure();
+            return false;
+        }
+        consecutive_failures = 0;
+        if (StorageManager::state.sensor_fault) {
+            set_sensor_fault(false);
+            force_all = true;  // Republica tudo ao sair da falha.
+        }
+        uint8_t new_alarm = evaluate_alarm(temp, StorageManager::state.alarm_state);
         bool alarm_changed  = (new_alarm != StorageManager::state.alarm_state);
         bool values_changed = (temp != StorageManager::state.temperature) ||
                               (hum  != StorageManager::state.humidity);
@@ -249,8 +279,7 @@ namespace DeviceManager {
     }
     static void sensor_task(void* arg) {
         while (true) {
-            bool do_force = force_sync_next;
-            force_sync_next = false;
+            bool do_force = force_sync_next.exchange(false);
             bool ok = process_sensor_cycle(do_force);
             if (!ok && do_force) {
                 force_sync_next = true;
@@ -263,12 +292,12 @@ namespace DeviceManager {
         if (evt == EventId::NET_STAGOTIP) {
             ESP_LOGI(TAG, "Rede STA conectada (GOT_IP). Parando pisca do LED.");
             is_network_connected = true;
-            stop_led_blinking();
-        } 
+            refresh_led_mode();
+        }
         else if (evt == EventId::NET_STADISCONNECTED) {
             ESP_LOGW(TAG, "Rede STA desconectada. Iniciando pisca do LED.");
             is_network_connected = false;
-            start_led_blinking();
+            refresh_led_mode();
         }
         else if (evt == EventId::MQT_READYTOPUBLISH || evt == EventId::STO_DEVSAVED) {
             ESP_LOGI(TAG, "Sincronização/Reavaliação solicitada. Forçando leitura imediata.");
@@ -280,11 +309,7 @@ namespace DeviceManager {
         if (evt == EventId::SYS_READYALL && sensor_task_handle == nullptr) {
             EventBus::unregHandler(EventDomain::READY, &onReadyEvent);
             xTaskCreate(sensor_task, "aht10_sensor_task", 3072, nullptr, 5, &sensor_task_handle);
-            if (!is_network_connected) {
-                start_led_blinking();
-            } else {
-                update_status_led();
-            }
+            refresh_led_mode();
         }
     }
     esp_err_t init() {
@@ -293,13 +318,15 @@ namespace DeviceManager {
             .callback = &led_blink_timer_cb,
             .arg = nullptr,
             .dispatch_method = ESP_TIMER_TASK,
-            .name = "led_blink_timer"
+            .name = "led_blink_timer",
+            .skip_unhandled_events = true
         };
         esp_timer_create(&blink_timer_args, &led_blink_timer);
         init_gpio();
         init_i2c_aht10();
         hardware_initialized = true;
         perform_initial_reading();
+        refresh_led_mode();
         EventBus::regHandler(EventDomain::READY, &onReadyEvent, nullptr);
         EventBus::regHandler(EventDomain::NETWORK, &onExternalEvent, nullptr);
         EventBus::regHandler(EventDomain::MQTT, &onExternalEvent, nullptr);

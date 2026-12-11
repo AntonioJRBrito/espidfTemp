@@ -1,5 +1,7 @@
 #include "mqtt_manager.hpp"
 #include "freertos/queue.h"
+#include <atomic>
+#include <mutex>
 
 static const char* TAG = "MqttManager";
 namespace MqttManager {
@@ -10,25 +12,27 @@ namespace MqttManager {
     struct MqttOutMsg {
         char payload[128];
     };
+    // mqtt_client só é criado, usado pela task de publicação e destruído com client_mutex.
+    static std::mutex client_mutex;
     static esp_mqtt_client_handle_t mqtt_client = nullptr;
+    static char client_central_ip[16] = "";
     static esp_timer_handle_t ready_timer = nullptr;
     static QueueHandle_t publish_queue = nullptr;
-    static bool is_connected = false;
+    static std::atomic<bool> is_connected{false};
     static void ready_timer_cb(void* arg) {
         if (is_connected) {
             ESP_LOGI(TAG, "Timer pós-SEN concluído. Publicando MQT_READYTOPUBLISH.");
-            EventBus::post(EventDomain::MQTT, EventId::MQT_READYTOPUBLISH, nullptr, 0, portMAX_DELAY);
+            EventBus::post(EventDomain::MQTT, EventId::MQT_READYTOPUBLISH, nullptr, 0, pdMS_TO_TICKS(500));
         }
     }
-    static void enqueue_publish(const std::string& message) {
+    static void enqueue_publish(const char* message) {
         if (!is_connected || publish_queue == nullptr) {
-            ESP_LOGW(TAG, "Tentativa de enfileirar publicação ignorada (MQTT desconectado)");
+            ESP_LOGD(TAG, "Publicação ignorada (MQTT desconectado)");
             return;
         }
         MqttOutMsg item;
-        strncpy(item.payload, message.c_str(), sizeof(item.payload) - 1);
+        strncpy(item.payload, message, sizeof(item.payload) - 1);
         item.payload[sizeof(item.payload) - 1] = '\0';
-
         if (xQueueSend(publish_queue, &item, pdMS_TO_TICKS(100)) != pdTRUE) {
             ESP_LOGW(TAG, "Fila de publicação MQTT cheia; descartando '%s'", item.payload);
         }
@@ -36,36 +40,23 @@ namespace MqttManager {
     static void mqtt_publish_task(void* arg) {
         MqttOutMsg item;
         char topic[64];
+        snprintf(topic, sizeof(topic), "CTR/%s", StorageManager::config.device_id);
         while (true) {
-            if (xQueueReceive(publish_queue, &item, portMAX_DELAY) == pdTRUE) {
+            if (xQueueReceive(publish_queue, &item, portMAX_DELAY) != pdTRUE) continue;
+            bool published = false;
+            {
+                std::lock_guard<std::mutex> lk(client_mutex);
                 if (mqtt_client != nullptr && is_connected) {
-                    snprintf(topic, sizeof(topic), "CTR/%s", StorageManager::config.device_id);
                     int msg_id = esp_mqtt_client_publish(mqtt_client, topic, item.payload, 0, 0, 0);
                     if (msg_id < 0) {
                         ESP_LOGE(TAG, "Falha ao publicar '%s' no tópico '%s'", item.payload, topic);
                     } else {
                         ESP_LOGI(TAG, "Publicado: Tópico='%s', Payload='%s'", topic, item.payload);
+                        published = true;
                     }
-                    vTaskDelay(pdMS_TO_TICKS(PUBLISH_PACING_MS));
                 }
             }
-        }
-    }
-    static void configure_mqtt_client() {
-        if (mqtt_client != nullptr) return;
-        char uri_buffer[64];
-        snprintf(uri_buffer, sizeof(uri_buffer), "mqtt://%s:1884", StorageManager::central_ip);
-        esp_mqtt_client_config_t mqtt_cfg = {};
-        mqtt_cfg.broker.address.uri = uri_buffer;
-        mqtt_cfg.credentials.username = "iacentral";
-        mqtt_cfg.credentials.authentication.password = "iapass";
-        mqtt_cfg.credentials.client_id = StorageManager::config.device_id;
-        mqtt_cfg.session.keepalive = 60; 
-        mqtt_cfg.network.reconnect_timeout_ms = 5000;
-        mqtt_cfg.network.disable_auto_reconnect = false;
-        mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
-        if (mqtt_client == nullptr) {
-            ESP_LOGE(TAG, "Falha ao inicializar o cliente MQTT nativo");
+            if (published) vTaskDelay(pdMS_TO_TICKS(PUBLISH_PACING_MS));
         }
     }
     static void handle_incoming_mqtt_message(const char* topic, int topic_len, const char* data, int data_len) {
@@ -79,11 +70,11 @@ namespace MqttManager {
         }
         if (payload_str == "INF") {
             char msg[128];
-            snprintf(msg, sizeof(msg), "SEN:%u:%.32s:%d:%u:%lu:°C|%%",
+            snprintf(msg, sizeof(msg), "SEN:%u:%.31s:%d:%u:%lu:°C|%%",
                 SENSOR_TYPE_TEMP_HUM,
                 StorageManager::config.device_name,
-                StorageManager::state.temperature,
-                StorageManager::state.alarm_state,
+                StorageManager::state.temperature.load(),
+                StorageManager::state.alarm_state.load(),
                 static_cast<unsigned long>(SENSOR_PROFILE));
             enqueue_publish(msg);
             if (ready_timer != nullptr) {
@@ -92,93 +83,109 @@ namespace MqttManager {
             }
         }
     }
+    // Roda na task do cliente MQTT: usa event->client e nunca toma client_mutex
+    // (destroy_client segura o mutex enquanto espera esta task terminar).
     static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_t event_id, void* event_data) {
         esp_mqtt_event_handle_t event = static_cast<esp_mqtt_event_handle_t>(event_data);
         switch (event->event_id) {
-            case MQTT_EVENT_CONNECTED:
-                ESP_LOGI(TAG, "Conectado fisicamente ao Broker MQTT!");
+            case MQTT_EVENT_CONNECTED: {
+                ESP_LOGI(TAG, "Conectado ao Broker MQTT!");
+                if (publish_queue != nullptr) xQueueReset(publish_queue);
                 is_connected = true;
-                if (publish_queue != nullptr) {xQueueReset(publish_queue);}
-                {
-                    char topic[64];
-                    snprintf(topic, sizeof(topic), "DSP/%s", StorageManager::config.device_id);
-                    esp_mqtt_client_subscribe(mqtt_client, topic, 0);
-                    enqueue_publish("REG");
-                }
+                char topic[64];
+                snprintf(topic, sizeof(topic), "DSP/%s", StorageManager::config.device_id);
+                esp_mqtt_client_subscribe(event->client, topic, 0);
+                enqueue_publish("REG");
                 break;
+            }
             case MQTT_EVENT_DISCONNECTED:
+                // A reconexão é automática (reconnect_timeout_ms).
                 ESP_LOGI(TAG, "Desconectado do Broker MQTT");
                 is_connected = false;
-                if (ready_timer != nullptr) {esp_timer_stop(ready_timer);}
-                if (publish_queue != nullptr) {xQueueReset(publish_queue);}
-                if (mqtt_client != nullptr) {esp_mqtt_client_reconnect(mqtt_client);}
+                if (ready_timer != nullptr) esp_timer_stop(ready_timer);
+                if (publish_queue != nullptr) xQueueReset(publish_queue);
                 break;
             case MQTT_EVENT_SUBSCRIBED:
                 ESP_LOGI(TAG, "Inscrição de tópico confirmada (msg_id=%d)", event->msg_id);
-                EventBus::post(EventDomain::MQTT, EventId::MQT_SUBSCRIBED, nullptr, 0, portMAX_DELAY);
+                EventBus::post(EventDomain::MQTT, EventId::MQT_SUBSCRIBED, nullptr, 0, pdMS_TO_TICKS(500));
                 break;
             case MQTT_EVENT_DATA:
                 handle_incoming_mqtt_message(event->topic, event->topic_len, event->data, event->data_len);
                 break;
             case MQTT_EVENT_ERROR:
-                ESP_LOGE(TAG, "Erro nativo no cliente MQTT");
+                ESP_LOGE(TAG, "Erro no cliente MQTT");
                 break;
             default:
                 break;
         }
     }
+    static void destroy_client_locked() {
+        is_connected = false;
+        if (ready_timer != nullptr) esp_timer_stop(ready_timer);
+        if (publish_queue != nullptr) xQueueReset(publish_queue);
+        if (mqtt_client != nullptr) {
+            esp_mqtt_client_stop(mqtt_client);
+            esp_mqtt_client_destroy(mqtt_client);
+            mqtt_client = nullptr;
+        }
+        client_central_ip[0] = '\0';
+    }
+    static void connect_to_central(const char* central_ip) {
+        std::lock_guard<std::mutex> lk(client_mutex);
+        if (mqtt_client != nullptr && strcmp(client_central_ip, central_ip) == 0) return;
+        if (mqtt_client != nullptr) {
+            ESP_LOGW(TAG, "Central mudou de IP (%s -> %s). Recriando cliente MQTT.", client_central_ip, central_ip);
+            destroy_client_locked();
+        }
+        char uri_buffer[64];
+        snprintf(uri_buffer, sizeof(uri_buffer), "mqtt://%s:1884", central_ip);
+        esp_mqtt_client_config_t mqtt_cfg = {};
+        mqtt_cfg.broker.address.uri = uri_buffer;
+        mqtt_cfg.credentials.username = "iacentral";
+        mqtt_cfg.credentials.authentication.password = "iapass";
+        mqtt_cfg.credentials.client_id = StorageManager::config.device_id;
+        mqtt_cfg.session.keepalive = 60;
+        mqtt_cfg.network.reconnect_timeout_ms = 5000;
+        mqtt_cfg.network.disable_auto_reconnect = false;
+        mqtt_client = esp_mqtt_client_init(&mqtt_cfg);
+        if (mqtt_client == nullptr) {
+            ESP_LOGE(TAG, "Falha ao inicializar o cliente MQTT");
+            return;
+        }
+        strncpy(client_central_ip, central_ip, sizeof(client_central_ip) - 1);
+        client_central_ip[sizeof(client_central_ip) - 1] = '\0';
+        esp_mqtt_client_register_event(mqtt_client, MQTT_EVENT_ANY, mqtt_event_handler, nullptr);
+        esp_mqtt_client_start(mqtt_client);
+        ESP_LOGI(TAG, "Conectando MQTT à CentralHome (%s)...", central_ip);
+    }
     static void on_system_event(void* arg, esp_event_base_t base, int32_t id, void* event_data) {
         EventId evt = static_cast<EventId>(id);
         switch (evt) {
-            case EventId::HUE_CENTRALIP:
-                if (strcmp(StorageManager::central_ip, "0.0.0.0") != 0 && mqtt_client == nullptr) {
-                    configure_mqtt_client();
-                    if (mqtt_client != nullptr) {
-                        esp_mqtt_client_register_event(mqtt_client, MQTT_EVENT_ANY, mqtt_event_handler, nullptr);
-                        esp_mqtt_client_start(mqtt_client);
-                        ESP_LOGI(TAG, "Conectando MQTT à CentralHome (%s)...", StorageManager::central_ip);
-                    }
-                }
+            case EventId::HUE_CENTRALIP: {
+                char ip[16];
+                strncpy(ip, StorageManager::central_ip, sizeof(ip) - 1);
+                ip[sizeof(ip) - 1] = '\0';
+                if (strcmp(ip, "0.0.0.0") != 0) connect_to_central(ip);
                 break;
-            case EventId::NET_STADISCONNECTED:
-                if (ready_timer != nullptr) {esp_timer_stop(ready_timer);}
-                if (publish_queue != nullptr) {xQueueReset(publish_queue);}
-                if (mqtt_client != nullptr) {
-                    ESP_LOGW(TAG, "Rede STA perdida. Destruindo instância MQTT...");
-                    esp_mqtt_client_stop(mqtt_client);
-                    esp_mqtt_client_destroy(mqtt_client);
-                    mqtt_client = nullptr;
-                    is_connected = false;
-                }
+            }
+            case EventId::NET_STADISCONNECTED: {
+                std::lock_guard<std::mutex> lk(client_mutex);
+                if (mqtt_client != nullptr) ESP_LOGW(TAG, "Rede STA perdida. Destruindo instância MQTT...");
+                destroy_client_locked();
                 break;
+            }
             case EventId::DEV_TEMPCHANGE:
-                if (is_connected) {
-                    int8_t temp = (event_data != nullptr) 
-                        ? reinterpret_cast<const SensorTelemetry*>(event_data)->temperature 
-                        : StorageManager::state.temperature;
-                    char msg[16];
-                    snprintf(msg, sizeof(msg), "STM:%d", temp);
-                    enqueue_publish(msg);
-                }
-                break;
             case EventId::DEV_HUMCHANGE:
-                if (is_connected) {
-                    int32_t hum = (event_data != nullptr) ? reinterpret_cast<const SensorTelemetry*>(event_data)->humidity : StorageManager::state.humidity;
-                    char msg[16];
-                    snprintf(msg, sizeof(msg), "SHM:%ld", hum);
-                    enqueue_publish(msg);
-                }
+            case EventId::DEV_ALARMCHANGE: {
+                if (!is_connected || event_data == nullptr) break;
+                const SensorTelemetry* t = static_cast<const SensorTelemetry*>(event_data);
+                char msg[16];
+                if (evt == EventId::DEV_TEMPCHANGE) snprintf(msg, sizeof(msg), "STM:%d", t->temperature);
+                else if (evt == EventId::DEV_HUMCHANGE) snprintf(msg, sizeof(msg), "SHM:%d", t->humidity);
+                else snprintf(msg, sizeof(msg), "SNA:%u", t->alarm);
+                enqueue_publish(msg);
                 break;
-            case EventId::DEV_ALARMCHANGE:
-                if (is_connected) {
-                    uint8_t alarm = (event_data != nullptr) 
-                        ? reinterpret_cast<const SensorTelemetry*>(event_data)->alarm 
-                        : StorageManager::state.alarm_state;
-                    char msg[16];
-                    snprintf(msg, sizeof(msg), "SNA:%u", alarm);
-                    enqueue_publish(msg);
-                }
-                break;
+            }
             default:
                 break;
         }
@@ -191,7 +198,8 @@ namespace MqttManager {
             .callback = &ready_timer_cb,
             .arg = nullptr,
             .dispatch_method = ESP_TIMER_TASK,
-            .name = "mqtt_ready_timer"
+            .name = "mqtt_ready_timer",
+            .skip_unhandled_events = true
         };
         esp_timer_create(&ready_timer_args, &ready_timer);
         EventBus::regHandler(EventDomain::NETWORK, on_system_event, nullptr);

@@ -5,6 +5,7 @@
 #include "event_bus.hpp"
 #include "esp_netif.h"
 #include "storage_manager.hpp"
+#include "net_manager.hpp"
 #include <string>
 #include <cstring>
 #include <cstdio>

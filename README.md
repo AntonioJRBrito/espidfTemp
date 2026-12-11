@@ -1,32 +1,62 @@
-# _Sample project_
+# DispTemp
 
-(See the README.md file in the upper level 'examples' directory for more information about examples.)
+Sensor de temperatura e umidade (AHT10) para a CentralHome, baseado em ESP32-C3 com ESP-IDF 5.5.1.
 
-This is the simplest buildable example. The example is used by command `idf.py create-project`
-that copies the project to user specified path and set it's name. For more information follow the [docs page](https://docs.espressif.com/projects/esp-idf/en/latest/api-guides/build-system.html#start-a-new-project)
+## O que faz
 
+- Lê o AHT10 a cada 10 s e calcula o alarme ("acima de" ou "abaixo de" um setpoint, com histerese de 1 °C).
+- Publica as leituras no broker MQTT da CentralHome (`CTR/<id>`) e atende pedidos em `DSP/<id>`.
+- Emula uma lâmpada Hue para a Alexa: "ligada" significa alarme ativo.
+- Tem uma página de configuração (Wi-Fi, nome, alarme, senha e firmware) no AP do próprio sensor e na rede local.
 
+## LED de status
 
-## How to use example
-We encourage the users to use the example as a template for the new projects.
-A recommended way is to follow the instructions on a [docs page](https://docs.espressif.com/projects/esp-idf/en/latest/api-guides/build-system.html#start-a-new-project).
+| Estado | LED |
+|---|---|
+| Conectado, sem alarme | verde fixo |
+| Conectado, com alarme | vermelho fixo |
+| Sem rede | pisca na cor do alarme |
+| Falha no sensor AHT | vermelho e verde alternados |
 
-## Example folder contents
+## Acesso e segurança
 
-The project **sample_project** contains one source file in C language [main.c](main/main.c). The file is located in folder [main](main).
+- O AP do sensor (nome = nome do sensor) fica sempre ligado e aberto.
+- A página nunca recebe senhas. O login é conferido pelo firmware: a senha é a exclusiva, se ativada, ou a do Wi-Fi.
+- Após 5 erros de senha, o login fica bloqueado por 60 s.
+- Sem login, só é possível configurar o Wi-Fi, e apenas pelo AP enquanto o sensor está fora da rede.
+- O WebSocket recusa conexões cuja `Origin` não seja a própria página do sensor.
 
-ESP-IDF projects are built using CMake. The project build configuration is contained in `CMakeLists.txt`
-files that provide set of directives and instructions describing the project's source files and targets
-(executable, library, or both). 
+## CentralHome
 
-Below is short explanation of remaining files in the project folder.
+O sensor descobre a central pelos anúncios SSDP `TRUEIACTR`:
+
+- Pareia com a primeira central que anunciar e grava o ID dela.
+- Depois disso, só aceita anúncios com esse ID cujo MAC, conferido na tabela ARP, seja o mesmo do ID.
+- Se a central mudar de IP, o cliente MQTT é recriado.
+- O botão "Esquecer central" na página desfaz o pareamento.
+
+## Firmware (OTA)
+
+- Lista e baixa de `https://ia.srv.br/firmware/tmp/` (`version.vrs` + `*.bin`).
+- Só instala imagens do mesmo projeto (`DispTemp`) e do mesmo chip.
+- O rollback está ativo: um firmware novo que não obtenha IP em 5 minutos volta à versão anterior.
+- A versão exibida vem de `PROJECT_VER` no `CMakeLists.txt`. Atualize a cada release.
+
+## Build e gravação
 
 ```
-├── CMakeLists.txt
-├── main
-│   ├── CMakeLists.txt
-│   └── main.c
-└── README.md                  This is the file you are currently reading
+idf.py set-target esp32c3   # somente na primeira vez, sem sdkconfig
+idf.py build
+idf.py -p COM3 flash         # bootloader + partições + app
+python flash_app0.py COM3    # só o app na partição app0
+python flash_factory.py COM3 # build/DispTemp_factory.bin na partição factory
 ```
-Additionally, the sample project contains Makefile and component.mk files, used for the legacy Make based build system. 
-They are not used or needed when building with CMake and idf.py.
+
+O `sdkconfig` não é versionado. As opções essenciais (rollback, WebSocket, otimização para tamanho etc.) ficam em `sdkconfig.defaults`.
+
+## Hardware
+
+- AHT10: SDA no GPIO1, SCL no GPIO3.
+- LEDs: vermelho no GPIO18 e verde no GPIO19 (ativos em nível baixo).
+- No ESP32-C3, os GPIO18/19 são o USB D-/D+. Depois do boot, o USB-Serial-JTAG deixa de funcionar, então grave pela UART ou com a placa em modo download.
+- Projeto da placa em `Esquematico/` (não versionado) e invólucro em `Involucro/`.

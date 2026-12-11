@@ -9,3 +9,9 @@ Esquematico/
 *.nc
 *.drl
 managed_components/
+# Logs, binários e backups locais
+buildlog.txt
+*.bin
+*.FCStd1
+info/dof/
+# O sdkconfig é gerado; as opções essenciais ficam em sdkconfig.defaults

@@ -4,5 +4,7 @@
 # CMakeLists in this exact order for cmake to work correctly
 cmake_minimum_required(VERSION 3.5)
 set(CMAKE_CXX_STANDARD 20)
+# Versão exibida na página e gravada no esp_app_desc (atualize a cada release).
+set(PROJECT_VER "v1_0_000")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)
 project(DispTemp)
