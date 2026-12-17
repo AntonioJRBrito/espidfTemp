@@ -1,6 +1,7 @@
 #include "hue_manager.hpp"
 #include "esp_random.h"
 #include "lwip/etharp.h"
+#include "lwip/ip4.h"
 
 static const char* TAG = "HueManager";
 namespace HueManager {
@@ -99,6 +100,7 @@ namespace HueManager {
         ip4_addr_t ip;
         uint8_t mac[6];
         bool found;
+        bool request;   // Sem entrada: pede a resolução ARP (etharp_query)
     };
     static esp_err_t arp_lookup_cb(void* ctx) {
         ArpQuery* q = static_cast<ArpQuery*>(ctx);
@@ -112,6 +114,13 @@ namespace HueManager {
                 break;
             }
         }
+        if (!q->found && q->request) {
+            // Pede o ARP direto pela interface que alcança o IP. O datagrama vazio que era
+            // usado antes podia não sair (lwIP), e um anúncio multicast recebido não cria
+            // entrada ARP: sem isso a central nunca era aceita.
+            struct netif* out = ip4_route(&q->ip);
+            if (out) etharp_query(out, &q->ip, nullptr);
+        }
         return ESP_OK;
     }
     // Confere na tabela ARP se o IP que anunciou pertence mesmo ao MAC do ID anunciado.
@@ -119,18 +128,15 @@ namespace HueManager {
     static bool mac_matches_id(int sock, const struct sockaddr_in& src, const char* id) {
         ArpQuery q{};
         q.ip.addr = src.sin_addr.s_addr;
-        for (int attempt = 0; attempt < 5; ++attempt) {
+        for (int attempt = 0; attempt < 10; ++attempt) {
             q.found = false;
+            q.request = (attempt % 3 == 0);   // Repete o pedido ARP a cada ~600 ms
             esp_netif_tcpip_exec(arp_lookup_cb, &q);
             if (q.found) break;
-            // Sem entrada ARP ainda: um datagrama para a porta discard força a resolução.
-            struct sockaddr_in probe = src;
-            probe.sin_port = htons(9);
-            sendto(sock, "", 0, 0, reinterpret_cast<struct sockaddr*>(&probe), sizeof(probe));
             vTaskDelay(pdMS_TO_TICKS(200));
         }
         if (!q.found) {
-            ESP_LOGW(TAG, "Sem entrada ARP para %s; anúncio ignorado", inet_ntoa(src.sin_addr));
+            ESP_LOGW(TAG, "Sem resposta ARP de %s em 2 s; anúncio ignorado (tenta no próximo)", inet_ntoa(src.sin_addr));
             return false;
         }
         char mac_hex[13];
